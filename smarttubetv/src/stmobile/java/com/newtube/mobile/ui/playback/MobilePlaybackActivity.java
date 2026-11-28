@@ -4079,6 +4079,14 @@ public class MobilePlaybackActivity extends MobileActivity
         // Speed: the native preset sheet; the exhaustive TV dialog nests behind its "More speeds".
         addMenuRow(content, sheet, R.drawable.ic_player_speed, R.string.mobile_player_speed,
                 currentSpeedLabel(), true, this::showSpeedSheet);
+        // Skip silence (NewPipe's "fast-forward during silence"): applies live, no engine restart.
+        boolean skipSilence = com.newtube.mobile.player.MusiclessPrefs.isSkipSilence(this);
+        addMenuRow(content, sheet, R.drawable.ic_player_skip_silence, R.string.mobile_player_skip_silence,
+                stateLabel(skipSilence), false, () -> {
+                    if (mExoPlayerController != null) {
+                        mExoPlayerController.setSkipSilence(!skipSilence);
+                    }
+                });
         if (Helpers.isPictureInPictureSupported(this)) {
             addMenuRow(content, sheet, R.drawable.ic_player_pip, R.string.mobile_player_pip,
                     null, false, this::enterPipFromMenu);

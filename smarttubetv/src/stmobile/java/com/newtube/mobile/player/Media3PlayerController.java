@@ -992,6 +992,7 @@ public class Media3PlayerController implements Player.Listener {
         mKeepCodecSuspended = false; // a new player starts with its builder's foreground mode
         mUserVolume = 1f; // a new player starts at full volume
         mLoudnessGain = 1f;
+        player.setSkipSilenceEnabled(MusiclessPrefs.isSkipSilence(mContext));
         player.addListener(this);
         player.addAnalyticsListener(mOpenPhaseLog);
         player.addAnalyticsListener(mResumeListener);
@@ -1235,6 +1236,14 @@ public class Media3PlayerController implements Player.Listener {
     private PlaybackParameters mHoldBase;
 
     /** The chosen speed - during a press-and-hold boost, the speed it returns to. */
+    /** Saves the choice and applies it to the playing player; every new player reads it in setPlayer. */
+    public void setSkipSilence(boolean on) {
+        MusiclessPrefs.setSkipSilence(mContext, on);
+        if (mPlayer != null) {
+            mPlayer.setSkipSilenceEnabled(on);
+        }
+    }
+
     public float getSpeed() {
         if (mHoldBase != null) {
             return mHoldBase.speed;
