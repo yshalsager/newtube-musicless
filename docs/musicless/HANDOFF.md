@@ -9,8 +9,10 @@ For the prototype's history (rounds 1–5, measurements, dead ends) see [FEASIBI
 - **Repo:** [yshalsager/newtube-musicless](https://github.com/yshalsager/newtube-musicless), a GitHub
   fork of [aleixrodriala/newtube](https://github.com/aleixrodriala/newtube). The work lives on the
   branch `musicless` (the default); `main` is NewTube's.
-- **What it adds:** on-device music removal ("Musicless"), a separate app identity, defaults for a
-  Muslim audience, a full Arabic translation, and its own release/update pipeline.
+- **What it adds:** on-device music removal ("Musicless"), for YouTube, downloads and the phone's
+  own files ("Save without music" copies), skip silence, subtitle files, a separate app identity,
+  defaults for a Muslim audience, a full Arabic translation, an Arabic landing page, and its own
+  release/update/announce pipeline.
 - **What it doesn't change:** everything else is NewTube (phone UI, player, downloads) on top of
   SmartTube (YouTube engine, sign-in, SponsorBlock/DeArrow/RYD). Bugs there belong upstream.
 
@@ -31,14 +33,14 @@ ExoPlayer audio decoder
 
 | Class | Job |
 |:--|:--|
-| `MusiclessPrefs` | The on/off switch (SharedPreferences `newtube_musicless`). Off in NewTube, on by default in the fork build. |
+| `MusiclessPrefs` | SharedPreferences `newtube_musicless`: `remove_music` (off in NewTube, on by default in the fork build) and `skip_silence` (off by default). |
 | `MusiclessModels` | Downloads `vocals.onnx.gz` and `accompaniment.onnx.gz` from the `musicless-models-v1` release, checks SHA-256, keeps them in `noBackupFilesDir/musicless/`. Started at app launch when the switch is on. |
 | `MusiclessModelHolder` | Loads both ONNX sessions on one process-wide thread; all inference and disposal run there. |
 | `MusiclessAudioProcessor` | Collects 44.1 kHz stereo PCM into windows and hands them to the worker. Windows ramp 64 → 128 → 256 → 512 frames (1.5 s → 12 s, 1024-sample hop, 2048-sample overlap), so the first audio is ready quickly; it resets on seek. At most two windows are queued ahead. |
 | `MusiclessDsp` | Spleeter's STFT/ISTFT and the voice mask `v / (v + 2a)`, ported from ieasybooks/musicless. The processor's worker keeps only the full-size (512-frame) one between windows; the small ramp sizes are built per use (~22 MB saved). |
-| `MusiclessAudioSink` | Feeds the processor outside Media3's synchronous loop, writes finished voices to the AudioTrack (also from `hasPendingData()`, so they play even when no new input arrives), and reports a **hold** while voices aren't ready. |
+| `MusiclessAudioSink` | Feeds the processor outside Media3's synchronous loop, writes finished voices to the AudioTrack (also from `hasPendingData()`, so they play even when no new input arrives), and reports a **hold** while voices aren't ready. Voices go to `DefaultAudioSink` in 20 ms slices (`SLICE_BYTES`): its `SilenceSkippingAudioProcessor` rescans all remaining input per ~10 ms step, so a whole 12 s window froze playback for seconds with skip silence on. |
 | `MusiclessHold` | Tells the player screen about holds; it shows "Preparing voices…" and keeps the clock from running ahead. A 100 ms debounce ignores short AudioTrack gaps. |
-| `MusiclessFile` | Removes the music from a download before it is saved (`DownloadJob.removeMusic`): decode → `MusiclessAudioProcessor` → AAC, then NewTube's muxer joins it with the video. Fails the download ("Couldn't remove the music") rather than save a silent file or one with music. While a video is open it only feeds the model when the model thread is idle. |
+| `MusiclessFile` | Removes the music from a download (or a phone file's "Save without music" copy) before it is saved (`DownloadJob.removeMusic`): decode → `MusiclessAudioProcessor` → AAC, then NewTube's muxer joins it with the video. Fails the download ("Couldn't remove the music") rather than save a silent file or one with music. While a video is open it only feeds the model when the model thread is idle. |
 | `MusiclessDownloadGate` | Pauses playback while the model downloads, without losing the user's play/pause choice. |
 
 Where it plugs into the app:
@@ -48,16 +50,46 @@ Where it plugs into the app:
   (`MobilePlaybackActivity.restartEngine`): from Settings on resume, or from the player's gear menu
   row "Remove music" (`openPlayerMenu`).
 - `MobileMainApplication.onCreate` starts the model download at launch when the switch is on.
+- Skip silence: `Media3PlayerController.setPlayer` applies `ExoPlayer.setSkipSilenceEnabled` from
+  `MusiclessPrefs`; the gear menu row "Skip silence" calls `setSkipSilence` (no engine restart). Media3
+  skips silence inside `DefaultAudioSink`, i.e. after music removal, so music-only parts are skipped
+  too. It only works for PCM16 output without tunnelling, which the Musicless sink always uses.
 - Downloads: `DownloadJob` runs `MusiclessFile` when the switch is on and marks the item
   `voicesOnly`. Playing such a file, `Media3PlayerController.openUrlList` sets
   `MusiclessAudioSink.voicesOnlySource`, and the processor passes the audio through without the model;
   every other source resets it, so it is separated as usual. Downloads made with the switch off (or
   before this) keep their music.
 
+### Phone files
+
+Code: `smarttubetv/src/stmobile/java/com/newtube/mobile/localmedia/`.
+
+- `OpenMediaActivity` receives "Open with" (VIEW) intents; the in-app picker uses
+  `ACTION_OPEN_DOCUMENT`. `LocalMedia.play` turns the screen-bound read grant into an app-wide one
+  (`grantUriPermission` to the own package, lasts until reboot) because the player screen opens and
+  seeks the file later.
+- Each file resumes from its own position (`common/.../misc/LocalPositions`, prefs `local_positions`).
+- "Save without music" (`MobilePlaybackActivity.saveWithoutMusic`) enqueues
+  `DownloadItem.fromPhone`; `DownloadJob.savePhoneFile` separates it even with the playback switch
+  off and writes the copy to Movies/NewTube (Music/NewTube for audio). The copy is marked voices-only,
+  so it isn't offered "Save without music" again.
+- `SubtitleFile` adds an SRT/VTT/ASS/TTML file to a download or phone file and detects old Arabic
+  encodings.
+
+### Android 7.0
+
+- Its CA store lacks ISRG Root X1, which signs GitHub's download hosts: `res/xml/network_security_config.xml`
+  trusts the bundled `res/raw/isrg_root_x1.pem` for `githubusercontent.com` (the model and update
+  downloads).
+- Its `MediaMuxer.release()` re-throws a failed `stop()`; `MusiclessFile` keeps the original error.
+- Test it on the `x86` APK: the emulator's Android 7 image installs the universal one slowly.
+
 Known behaviour and limits:
 
 - All voices are kept, singing included. Percussion (daff) is mostly removed.
-- On the x86_64 emulator, timing is too noisy for A/B tests; measure on a real phone. The logcat
+- On the x86_64 emulator, timing is too noisy for A/B tests; measure on a real phone. When testing
+  "Open with" through `adb shell am start --grant-read-uri-permission`, don't run `adb root`: a
+  grant from a root shell doesn't stick and playback fails with "has no access". The logcat
   tag `Musicless` prints `Window pipeline ms=… frames=…` per window.
 - One short stall (≈0.5 s on the emulator) can happen right after start if input arrives slower
   than ~4× real time; marked with a `shortcut:` comment in `MusiclessAudioProcessor`.
@@ -123,11 +155,23 @@ git push <fork remote> v1.17.1-musicless.2
 4. Writes `SHA256SUMS` and `musicless.json` (`tools/musicless_manifest.py`), attests every file,
    and attaches them to a **draft** release. Tag-message lines become the notes: `ar: ` lines are
    Arabic (release notes and the app's `changelog_ar`), the rest English.
-5. You check the draft APK on a phone, then **publish it as a normal release** (not a pre-release:
-   the updater reads `releases/latest`).
+5. You check the draft APK on a phone, then **publish it as a normal release** (the updater reads
+   `releases/latest`). Or publish it as a **pre-release** first for testers (the updater ignores
+   it), then switch it to a normal "latest" release.
+6. The release becoming a normal release (`release: released`, a direct publish or a promoted
+   pre-release) runs the `announce` job: `tools/musicless_telegram.py` posts the Arabic notes and
+   download links to the Telegram channel. It uses the `telegram` environment: secret
+   `TELEGRAM_BOT_TOKEN` (the bot must be a channel admin) and `TELEGRAM_CHAT_ID` (variable or
+   secret). To post again, run the workflow by hand with `release_tag`:
+   `gh workflow run musicless-release.yml --ref musicless -f release_tag=v1.17.1-musicless.6`.
 
 The keystore is the only thing that can't be recreated: back it up. Losing it means users must
 uninstall to move to a new key. Upstream NewTube's `release.yml` ignores `*-musicless.*` tags.
+
+The landing page `site/index.html` (Arabic) is published to
+<https://yshalsager.github.io/newtube-musicless/> by `musicless-pages.yml` on every push to
+`musicless` that touches `site/`. Its download buttons and counter read the releases at load
+time, so a release needs no site change; new features do.
 
 In the fork's Actions settings, NewTube's `discord`, `virustotal_scan`, `update-feed`, `stale`,
 `pages` and `cleanup` workflows are disabled: release events run workflow files from `main`
@@ -142,8 +186,9 @@ In the fork's Actions settings, NewTube's `discord`, `virustotal_scan`, `update-
    above every `1.17.1-musicless.N`, so updates keep working.
 3. New phone strings arrive in English only: translate the missing Arabic ones (compare
    `values/` with `values-ar/` in `smarttubetv/src/stmobile/res` and `common/src/main/res`).
-4. Run the Musicless tests and a device check before tagging:
-   `./gradlew :smarttubetv:testStmobileDebugUnitTest --tests 'com.newtube.mobile.player.Musicless*'`,
+4. Run the unit tests (all of them: some player tests use strict fake players that fail on any new
+   player call) and a device check before tagging:
+   `./gradlew :smarttubetv:testStmobileDebugUnitTest`,
    and on an x86_64 emulator the download tests:
    `./gradlew -PemulatorAbi :smarttubetv:connectedStmobileDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=com.newtube.mobile.player.MusiclessFileTest,com.newtube.mobile.downloads.MediaMuxHelperTest`.
 
@@ -166,6 +211,9 @@ Without a `keystore.properties` the release APKs come out unsigned.
 - A smaller ONNX Runtime (a custom build with only this model's operators) to cut the ~35 MB.
 - A gentler start ramp (64, 64, 128, …) if the start stall shows on phones.
 - Measuring battery and per-window time on a range of real phones.
+- Android TV remote buttons (D-pad navigation in the phone UI), and a port to SmartTube's TV app,
+  which uses ExoPlayer 2.12 instead of Media3: only `MusiclessDsp`, `MusiclessModels`,
+  `MusiclessModelHolder` and the prefs carry over unchanged, and TV boxes may be too slow.
 
 ## Credits
 

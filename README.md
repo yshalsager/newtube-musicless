@@ -30,6 +30,14 @@ and keeps the voices. Made for Muslims who avoid music, with an Arabic interface
   player's menu (the gear icon), for videos and audio-only playback.
 - **Downloads without music too.** With music removal on, a downloaded video or audio file is saved
   with only the voices, so it plays without music in the gallery and any other app.
+- **Your phone's files too.** Open a video or audio file from the app or with "Open with": the
+  music is removed while it plays, and each file resumes where you left it. "Save without music"
+  makes a copy with only the voices (in Movies/NewTube, or Music/NewTube for audio) that plays in
+  any app; the original stays as it is.
+- **Skip silence.** A player menu option that fast-forwards through silent parts. With music
+  removal on, music-only parts (an intro, a jingle) are silent too, so they're skipped.
+- **Subtitle files** (SRT, VTT, ASS, TTML) for downloads and phone files; old Arabic subtitles are
+  read with the right encoding.
 - **Defaults for a Muslim audience** on a fresh install: Arabic interface, no Home feed (YouTube's
   signed-out Home can't be filtered), no Up next suggestions, videos pause when they end, and
   thumbnails taken from the video itself instead of the uploader's (DeArrow). Shorts are always
@@ -70,7 +78,7 @@ Limits worth knowing:
 - Percussion such as the daff is mostly removed with the rest of the music.
 - It uses more battery and memory than plain playback, and the APK is about 35 MB larger than
   NewTube because of ONNX Runtime.
-- It's tested on regular videos; live streams haven't been checked.
+- It's tested on regular videos and phone files; live streams haven't been checked.
 
 The developer-side details (code map, fork build, release process, keeping up with NewTube) are
 in **[docs/musicless/HANDOFF.md](docs/musicless/HANDOFF.md)**.
@@ -84,6 +92,11 @@ in **[docs/musicless/HANDOFF.md](docs/musicless/HANDOFF.md)**.
   اصطناعي صغير، ويشغّل الأصوات فقط. التشغيل والإيقاف من الإعدادات أو من قائمة المشغّل.
 - **المعالجة على هاتفك**: لا يُرسَل أي صوت إلى أي خادم.
 - **التنزيلات بدون موسيقى أيضًا**: يُحفَظ الفيديو المحمَّل بالأصوات فقط، فيعمل بدون موسيقى في أي تطبيق.
+- **ملفات هاتفك أيضًا**: افتح أي فيديو أو ملف صوتي من التطبيق أو من «فتح باستخدام» فتُزال موسيقاه
+  أثناء التشغيل، وزر «حفظ بدون موسيقى» يصنع منه نسخة بلا موسيقى ويبقى الأصل كما هو.
+- **تخطّي الصمت**: خيار في قائمة المشغّل يتجاوز الأجزاء الصامتة بسرعة، ومع إزالة الموسيقى يتجاوز
+  أيضًا الأجزاء التي فيها موسيقى فقط.
+- **ملفات الترجمة**: أضف ترجمة من ملف (SRT وVTT وASS وTTML) للفيديوهات المنزّلة وملفات الهاتف.
 - **إعدادات مناسبة**: واجهة عربية، بدون الصفحة الرئيسية ولا المقاطع القصيرة (Shorts)، بدون
   اقتراحات «التالي»، وصور مصغّرة من لقطات الفيديو نفسه.
 - **تطبيق مستقل** بأيقونة خضراء، يُثبَّت بجانب NewTube الرسمي ويتحدّث تلقائيًا من هذا المستودع.

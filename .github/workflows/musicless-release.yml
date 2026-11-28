@@ -2,8 +2,9 @@ name: Build Musicless release
 
 # Builds the signed NewTube Musicless APKs (the fork build: its own app id, icon, defaults and
 # update feed) from a tag like v1.17.1-musicless.2, and attaches them, SHA256SUMS and the
-# updater's musicless.json to a DRAFT release. Publishing the draft (as a normal release, not a
-# pre-release: the app reads releases/latest/download/musicless.json) is a manual step.
+# updater's musicless.json to a DRAFT release. Publishing the draft is a manual step: as a normal
+# release (the app reads releases/latest/download/musicless.json), or as a pre-release for testers
+# that is promoted to a normal release later.
 #
 # The tag is <upstream versionName>-musicless.<fork build>; the fork build becomes -PforkBuild,
 # so versionCode = upstream code * 100 + build. The tag message's lines become the release notes and
@@ -12,11 +13,12 @@ name: Build Musicless release
 # Secrets, in the `musicless-release` environment: MUSICLESS_KEYSTORE_BASE64 (the .p12, base64),
 # MUSICLESS_KEYSTORE_PASSWORD (store and key password) and MUSICLESS_KEY_ALIAS.
 #
-# Publishing the release (or promoting a pre-release) runs the announce job: tools/musicless_telegram.py posts the Arabic
-# changelog and download links to a Telegram channel. Configure it in the `telegram` environment
-# (not musicless-release, which keeps the signing key to release tags; a manual run starts from
-# the branch): TELEGRAM_BOT_TOKEN (secret; the bot must be an admin of the channel) and
-# TELEGRAM_CHAT_ID (variable or secret: @channel or -100...). Without both it posts nothing.
+# A release becoming a normal release (published directly or promoted from a pre-release) runs the
+# announce job: tools/musicless_telegram.py posts the Arabic changelog and download links to a
+# Telegram channel. Configure it in the `telegram` environment (not musicless-release, which keeps
+# the signing key to release tags; a manual run starts from the branch): TELEGRAM_BOT_TOKEN (secret;
+# the bot must be an admin of the channel) and TELEGRAM_CHAT_ID (variable or secret: @channel or
+# -100...). Without both it posts nothing.
 # Run the workflow by hand with a tag to post a published release again.
 
 on:
