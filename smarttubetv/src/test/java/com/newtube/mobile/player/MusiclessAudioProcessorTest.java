@@ -309,6 +309,7 @@ public class MusiclessAudioProcessorTest {
     @Test(timeout = 10000) public void sinkBackpressureReturnsWithoutSpinningAndKeepsOutputTimestamps() throws Exception {
         java.util.ArrayDeque<Runnable> jobs = new java.util.ArrayDeque<>();
         java.util.ArrayList<Long> times = new java.util.ArrayList<>();
+        java.util.ArrayList<Integer> sizes = new java.util.ArrayList<>();
         int[] written = {0};
         boolean[] ended = {false};
         androidx.media3.exoplayer.audio.AudioSink track = (androidx.media3.exoplayer.audio.AudioSink)
@@ -319,6 +320,7 @@ public class MusiclessAudioProcessorTest {
                                     ByteBuffer output = (ByteBuffer) args[0];
                                     written[0] += output.remaining() / 4;
                                     times.add((Long) args[1]);
+                                    sizes.add(output.remaining());
                                     output.position(output.limit());
                                     return true;
                                 case "isEnded": return ended[0];
@@ -348,7 +350,13 @@ public class MusiclessAudioProcessorTest {
         while (!jobs.isEmpty()) jobs.remove().run();
         sink.playToEndOfStream();
         assertEquals(frames, written[0]);
-        assertEquals(startUs + MusiclessAudioProcessor.FIRST_STRIDE * 1000000L / MusiclessDsp.RATE, (long) times.get(1));
+        // Bounded slices keep SilenceSkippingAudioProcessor linear; timestamps follow the written frames.
+        long frameCount = 0;
+        for (int i = 0; i < times.size(); i++) {
+            assertTrue(sizes.get(i) <= MusiclessAudioSink.SLICE_BYTES);
+            assertEquals(startUs + frameCount * 1000000L / MusiclessDsp.RATE, (long) times.get(i));
+            frameCount += sizes.get(i) / 4;
+        }
         assertTrue(sink.isEnded());
         sink.reset();
         while (!jobs.isEmpty()) jobs.remove().run();
