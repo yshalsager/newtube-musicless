@@ -12,7 +12,7 @@ name: Build Musicless release
 # Secrets, in the `musicless-release` environment: MUSICLESS_KEYSTORE_BASE64 (the .p12, base64),
 # MUSICLESS_KEYSTORE_PASSWORD (store and key password) and MUSICLESS_KEY_ALIAS.
 #
-# Publishing the release runs the announce job: tools/musicless_telegram.py posts the Arabic
+# Publishing the release (or promoting a pre-release) runs the announce job: tools/musicless_telegram.py posts the Arabic
 # changelog and download links to a Telegram channel. Configure it in the `telegram` environment
 # (not musicless-release, which keeps the signing key to release tags; a manual run starts from
 # the branch): TELEGRAM_BOT_TOKEN (secret; the bot must be an admin of the channel) and
@@ -23,7 +23,7 @@ on:
   push:
     tags: ["v*-musicless.*"]
   release:
-    types: [published]
+    types: [released]  # a direct publish, or a pre-release promoted after testing
   workflow_dispatch:
     inputs:
       release_tag:
