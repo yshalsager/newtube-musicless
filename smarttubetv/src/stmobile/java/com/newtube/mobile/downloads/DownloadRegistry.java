@@ -113,9 +113,15 @@ public final class DownloadRegistry {
 
     /** A finished download of this video, if any - so the picker can say "already downloaded". */
     @Nullable
-    public synchronized DownloadItem findDone(String videoId, int kind) {
+    public DownloadItem findDone(String videoId, int kind) {
+        return findDone(videoId, kind, false);
+    }
+
+    /** Copies with and without silence are separate files: each has its own "already downloaded". */
+    @Nullable
+    public synchronized DownloadItem findDone(String videoId, int kind, boolean skipSilence) {
         for (DownloadItem item : mItems) {
-            if (item.isDone() && item.videoId.equals(videoId) && item.kind == kind) {
+            if (item.isDone() && item.videoId.equals(videoId) && item.kind == kind && item.skipSilence == skipSilence) {
                 return item;
             }
         }

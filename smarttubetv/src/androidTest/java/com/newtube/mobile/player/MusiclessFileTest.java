@@ -21,7 +21,10 @@ import java.io.OutputStream;
 import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicInteger;
 
-/** Runs the real decoder/encoder loop on 3 s fixtures: a fragmented-MP4 tone (a YouTube audio part) and a muxed MP4. */
+/**
+ * Runs the real decoder/encoder loop on fixtures: a 3 s fragmented-MP4 tone (a YouTube audio part),
+ * a muxed MP4, and a 6 s mono 48 kHz tone (plain MP4, as phone files are) with a 3 s pause in the middle (for silence skipping).
+ */
 @RunWith(AndroidJUnit4.class)
 public class MusiclessFileTest {
     private static final long TONE_US = 3_000_000;
@@ -40,32 +43,63 @@ public class MusiclessFileTest {
     private static void assertVoicesTrack(File in) throws Exception {
         File out = new File(in.getParentFile(), "voices.m4a");
         AtomicInteger lastPercent = new AtomicInteger(-1);
-        MusiclessFile.removeMusic(MusiclessFile.Source.of(in), out, percent -> { lastPercent.set(percent); return true; },
-                new MusiclessAudioProcessor(new MusiclessAudioProcessor.Worker() {
-                    @Override float[] infer(float[] block) { return block.clone(); }
-                }, Executors.newSingleThreadExecutor()));
+        MusiclessFile.process(MusiclessFile.Source.of(in), out, percent -> { lastPercent.set(percent); return true; },
+                identityModel(), false);
 
+        long durationUs = assertAac(out, 44100, 2);
+        assertTrue("duration " + durationUs, Math.abs(durationUs - TONE_US) < 100_000);
+        assertTrue("progress " + lastPercent.get(), lastPercent.get() > 50);
+    }
+
+    /** Skip silence alone: no model, and the file keeps its own rate and channels. */
+    @Test(timeout = 60000)
+    public void skipsTheSilenceWithoutTheModel() throws Exception {
+        File in = fixture("musicless/pause.m4a"), out = new File(in.getParentFile(), "nosilence.m4a");
+        AtomicInteger lastPercent = new AtomicInteger(-1);
+        MusiclessFile.process(MusiclessFile.Source.of(in), out, percent -> { lastPercent.set(percent); return true; },
+                null, true);
+
+        long durationUs = assertAac(out, 48000, 1);
+        // 6 s in, 3 s of it silent: the player's skipper keeps short pads around each cut.
+        assertTrue("duration " + durationUs, durationUs > 2_900_000 && durationUs < 4_000_000);
+        assertTrue("progress " + lastPercent.get(), lastPercent.get() > 90);
+    }
+
+    @Test(timeout = 60000)
+    public void removesTheMusicAndTheSilence() throws Exception {
+        File in = fixture("musicless/pause.m4a"), out = new File(in.getParentFile(), "both.m4a");
+        MusiclessFile.process(MusiclessFile.Source.of(in), out, percent -> true, identityModel(), true);
+
+        long durationUs = assertAac(out, 44100, 2);
+        assertTrue("duration " + durationUs, durationUs > 2_900_000 && durationUs < 4_000_000);
+    }
+
+    private static MusiclessAudioProcessor identityModel() {
+        return new MusiclessAudioProcessor(new MusiclessAudioProcessor.Worker() {
+            @Override float[] infer(float[] block) { return block.clone(); }
+        }, Executors.newSingleThreadExecutor());
+    }
+
+    private static long assertAac(File out, int rate, int channels) throws Exception {
         MediaExtractor extractor = new MediaExtractor();
         extractor.setDataSource(out.getPath());
         assertEquals(1, extractor.getTrackCount());
         MediaFormat format = extractor.getTrackFormat(0);
         extractor.release();
         assertEquals(MediaFormat.MIMETYPE_AUDIO_AAC, format.getString(MediaFormat.KEY_MIME));
-        assertEquals(44100, format.getInteger(MediaFormat.KEY_SAMPLE_RATE));
-        assertEquals(2, format.getInteger(MediaFormat.KEY_CHANNEL_COUNT));
-        long durationUs = format.getLong(MediaFormat.KEY_DURATION);
-        assertTrue("duration " + durationUs, Math.abs(durationUs - TONE_US) < 100_000);
-        assertTrue("progress " + lastPercent.get(), lastPercent.get() > 50);
+        assertEquals(rate, format.getInteger(MediaFormat.KEY_SAMPLE_RATE));
+        assertEquals(channels, format.getInteger(MediaFormat.KEY_CHANNEL_COUNT));
+        return format.getLong(MediaFormat.KEY_DURATION);
     }
 
     @Test(timeout = 60000)
     public void failedSeparationIsAFailureNotASilentFile() throws Exception {
         File in = fixture("musicless/tone.m4a"), out = new File(in.getParentFile(), "voices.m4a");
         try {
-            MusiclessFile.removeMusic(MusiclessFile.Source.of(in), out, percent -> true,
+            MusiclessFile.process(MusiclessFile.Source.of(in), out, percent -> true,
                     new MusiclessAudioProcessor(new MusiclessAudioProcessor.Worker() {
                         @Override float[] infer(float[] block) { throw new IllegalStateException("model broke"); }
-                    }, Executors.newSingleThreadExecutor()));
+                    }, Executors.newSingleThreadExecutor()), false);
             fail("expected Failure");
         } catch (MusiclessFile.Failure expected) {
             // The download shows "Couldn't remove the music" and keeps its parts for a retry.

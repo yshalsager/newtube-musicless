@@ -8,17 +8,23 @@ import android.media.MediaExtractor;
 import android.media.MediaFormat;
 import android.media.MediaMuxer;
 
+import androidx.annotation.Nullable;
 import androidx.media3.common.C;
+import androidx.media3.common.audio.AudioProcessingPipeline;
 import androidx.media3.common.audio.AudioProcessor;
+import androidx.media3.exoplayer.audio.SilenceSkippingAudioProcessor;
+
+import com.google.common.collect.ImmutableList;
 
 import java.io.File;
 import java.io.IOException;
 import java.nio.ByteBuffer;
 
 /**
- * Removes the music from a downloaded audio part: decode -> {@link MusiclessAudioProcessor} ->
- * AAC -> an M4A that the download muxer then joins with the video, so the saved file has only
- * the voices wherever it is played.
+ * Re-encodes the audio of a download or a phone file: decode -> {@link MusiclessAudioProcessor}
+ * (music removal) and/or {@link SilenceSkippingAudioProcessor} (silence skipping, with the player's
+ * own defaults) -> AAC -> an M4A that the download muxer then joins with the video, so the saved
+ * file sounds the same wherever it is played.
  */
 public final class MusiclessFile {
     private static final long TIMEOUT_US = 10000;
@@ -28,7 +34,7 @@ public final class MusiclessFile {
         boolean onProgress(int percent);
     }
 
-    /** Separation could not finish; the download shows its own error instead of a generic one. */
+    /** The audio could not be processed; the download shows its own error instead of a generic one. */
     public static final class Failure extends IOException {
         Failure(String message, Throwable cause) { super(message, cause); }
     }
@@ -40,8 +46,9 @@ public final class MusiclessFile {
      * Returns early when cancelled, leaving {@code out} incomplete. Throws {@link Failure} rather
      * than writing a file that is silent or still has its music.
      */
-    public static void removeMusic(Context context, Source source, File out, Progress progress) throws IOException {
-        removeMusic(source, out, progress, new MusiclessAudioProcessor(context));
+    public static void process(Context context, Source source, File out, boolean removeMusic, boolean skipSilence,
+                               Progress progress) throws IOException {
+        process(source, out, progress, removeMusic ? new MusiclessAudioProcessor(context) : null, skipSilence);
     }
 
     /** Where a {@link MediaExtractor} reads from: a downloaded part, or a file from the phone. */
@@ -57,8 +64,19 @@ public final class MusiclessFile {
         }
     }
 
-    static void removeMusic(Source input, File out, Progress progress, MusiclessAudioProcessor processor)
-            throws IOException {
+    static void process(Source input, File out, Progress progress, @Nullable MusiclessAudioProcessor separator,
+                        boolean skipSilence) throws IOException {
+        ImmutableList.Builder<AudioProcessor> builder = ImmutableList.builder();
+        if (separator != null) builder.add(separator);
+        if (skipSilence) {
+            SilenceSkippingAudioProcessor silence = new SilenceSkippingAudioProcessor();
+            silence.setEnabled(true);
+            builder.add(silence);
+        }
+        ImmutableList<AudioProcessor> stages = builder.build();
+        if (stages.isEmpty()) throw new IllegalArgumentException("nothing to do");
+        AudioProcessingPipeline pipeline = new AudioProcessingPipeline(stages);
+
         MediaExtractor extractor = new MediaExtractor();
         MediaCodec decoder = null, encoder = null;
         MediaMuxer muxer = null;
@@ -70,29 +88,23 @@ public final class MusiclessFile {
             decoder = MediaCodec.createDecoderByType(source.getString(MediaFormat.KEY_MIME));
             decoder.configure(source, null, null, 0);
             decoder.start();
-            configure(processor, source);
-
-            MediaFormat aac = MediaFormat.createAudioFormat(MediaFormat.MIMETYPE_AUDIO_AAC, MusiclessDsp.RATE, 2);
-            aac.setInteger(MediaFormat.KEY_AAC_PROFILE, MediaCodecInfo.CodecProfileLevel.AACObjectLC);
-            aac.setInteger(MediaFormat.KEY_BIT_RATE, 128000);
-            encoder = MediaCodec.createEncoderByType(MediaFormat.MIMETYPE_AUDIO_AAC);
-            encoder.configure(aac, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE);
-            encoder.start();
+            AudioProcessor.AudioFormat output = configure(pipeline, source);
+            encoder = createEncoder(output);
             muxer = new MediaMuxer(out.getPath(), MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4);
 
             MediaCodec.BufferInfo info = new MediaCodec.BufferInfo();
-            ByteBuffer pcm = null, voices = AudioProcessor.EMPTY_BUFFER;
+            ByteBuffer pcm = null, processed = AudioProcessor.EMPTY_BUFFER;
             int pcmIndex = -1, track = -1;
-            boolean extracted = false, decoded = false, processorEos = false, encoderEos = false, done = false;
-            long encodedFrames = 0;
+            boolean extracted = false, decoded = false, pipelineEos = false, encoderEos = false, done = false;
+            long encodedFrames = 0, inputUs = 0;
             while (!done) {
-                long doneUs = encodedFrames * 1000000L / MusiclessDsp.RATE;
-                if (!progress.onProgress(durationUs > 0 ? (int) Math.min(99, doneUs * 100 / durationUs) : -1)) return;
-                if (processor.hasFailed()) throw new Failure("separation failed", null);
+                // Input time, not output: skipped silence makes the output shorter than the source.
+                if (!progress.onProgress(durationUs > 0 ? (int) Math.min(99, inputUs * 100 / durationUs) : -1)) return;
+                if (separator != null && separator.hasFailed()) throw new Failure("separation failed", null);
                 // One model thread serves everything. While a video is open, new audio goes in only
                 // when that thread is idle, so a playback window waits for at most one of ours.
                 MusiclessModelHolder holder = MusiclessModelHolder.get();
-                boolean yieldToPlayer = holder.userCount() > 1 && holder.executor.getActiveCount() > 0;
+                boolean yieldToPlayer = separator != null && holder.userCount() > 1 && holder.executor.getActiveCount() > 0;
                 boolean moved = false;
 
                 if (!extracted) {
@@ -113,11 +125,18 @@ public final class MusiclessFile {
                 if (pcm == null && !decoded) {
                     int index = decoder.dequeueOutputBuffer(info, 0);
                     if (index == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED) {
-                        // Nothing was queued yet, so reconfiguring loses no audio.
-                        configure(processor, decoder.getOutputFormat());
+                        // Nothing was queued yet, so reconfiguring (and a new encoder) loses no audio.
+                        AudioProcessor.AudioFormat changed = configure(pipeline, decoder.getOutputFormat());
+                        if (!changed.equals(output)) {
+                            release(encoder);
+                            encoder = null;
+                            encoder = createEncoder(changed);
+                            output = changed;
+                        }
                         moved = true;
                     } else if (index >= 0) {
                         if ((info.flags & MediaCodec.BUFFER_FLAG_END_OF_STREAM) != 0) decoded = true;
+                        if (info.size > 0) inputUs = info.presentationTimeUs;
                         pcm = decoder.getOutputBuffer(index);
                         pcm.position(info.offset).limit(info.offset + info.size);
                         pcmIndex = index;
@@ -126,33 +145,35 @@ public final class MusiclessFile {
                 }
                 if (pcm != null && !yieldToPlayer) {
                     int before = pcm.remaining();
-                    if (before > 0) processor.queueInput(pcm);
+                    if (before > 0) pipeline.queueInput(pcm);
                     if (!pcm.hasRemaining()) {
                         decoder.releaseOutputBuffer(pcmIndex, false);
                         pcm = null;
                     }
                     moved |= pcm == null || pcm.remaining() != before;
                 }
-                if (decoded && pcm == null && !processorEos) {
-                    processor.queueEndOfStream();
-                    processorEos = true;
+                if (decoded && pcm == null && !pipelineEos) {
+                    pipeline.queueEndOfStream();
+                    pipelineEos = true;
                 }
 
-                if (!voices.hasRemaining()) voices = processor.getOutput();
-                if (!encoderEos && (voices.hasRemaining() || processorEos && processor.isEnded())) {
+                if (!processed.hasRemaining()) processed = pipeline.getOutput();
+                if (!encoderEos && (processed.hasRemaining() || pipelineEos && pipeline.isEnded())) {
                     int in = encoder.dequeueInputBuffer(0);
                     if (in >= 0) {
-                        if (voices.hasRemaining()) {
+                        long timeUs = encodedFrames * 1000000L / output.sampleRate;
+                        if (processed.hasRemaining()) {
                             ByteBuffer target = encoder.getInputBuffer(in);
-                            int size = Math.min(target.remaining(), voices.remaining()) & ~3;
-                            ByteBuffer slice = voices.duplicate();
+                            int size = Math.min(target.remaining(), processed.remaining()) / output.bytesPerFrame
+                                    * output.bytesPerFrame;
+                            ByteBuffer slice = processed.duplicate();
                             slice.limit(slice.position() + size);
                             target.put(slice);
-                            voices.position(voices.position() + size);
-                            encodedFrames += size / 4;
-                            encoder.queueInputBuffer(in, 0, size, doneUs, 0);
+                            processed.position(processed.position() + size);
+                            encodedFrames += size / output.bytesPerFrame;
+                            encoder.queueInputBuffer(in, 0, size, timeUs, 0);
                         } else {
-                            encoder.queueInputBuffer(in, 0, 0, doneUs, MediaCodec.BUFFER_FLAG_END_OF_STREAM);
+                            encoder.queueInputBuffer(in, 0, 0, timeUs, MediaCodec.BUFFER_FLAG_END_OF_STREAM);
                             encoderEos = true;
                         }
                         moved = true;
@@ -175,9 +196,10 @@ public final class MusiclessFile {
             muxer.stop();
             muxing = false;
         } catch (IOException | RuntimeException | AudioProcessor.UnhandledAudioFormatException e) {
-            throw e instanceof Failure ? (Failure) e : new Failure("music removal failed", e);
+            throw e instanceof Failure ? (Failure) e : new Failure("audio processing failed", e);
         } finally {
-            processor.reset();
+            // Not pipeline.reset(): it flushes first, which would start an unconfigured separator.
+            for (AudioProcessor stage : stages) stage.reset();
             release(decoder);
             release(encoder);
             if (muxer != null) {
@@ -194,13 +216,30 @@ public final class MusiclessFile {
         }
     }
 
-    private static void configure(MusiclessAudioProcessor processor, MediaFormat format)
+    private static AudioProcessor.AudioFormat configure(AudioProcessingPipeline pipeline, MediaFormat format)
             throws AudioProcessor.UnhandledAudioFormatException {
         int encoding = format.containsKey(MediaFormat.KEY_PCM_ENCODING)
                 ? format.getInteger(MediaFormat.KEY_PCM_ENCODING) : C.ENCODING_PCM_16BIT;
-        processor.configure(new AudioProcessor.AudioFormat(format.getInteger(MediaFormat.KEY_SAMPLE_RATE),
-                format.getInteger(MediaFormat.KEY_CHANNEL_COUNT), encoding));
-        processor.flush();
+        AudioProcessor.AudioFormat output = pipeline.configure(new AudioProcessor.AudioFormat(
+                format.getInteger(MediaFormat.KEY_SAMPLE_RATE), format.getInteger(MediaFormat.KEY_CHANNEL_COUNT), encoding));
+        pipeline.flush();
+        return output;
+    }
+
+    /** AAC-LC at the pipeline's output: 44.1 kHz stereo after music removal, else the source's own format. */
+    private static MediaCodec createEncoder(AudioProcessor.AudioFormat format) throws IOException {
+        MediaFormat aac = MediaFormat.createAudioFormat(MediaFormat.MIMETYPE_AUDIO_AAC, format.sampleRate, format.channelCount);
+        aac.setInteger(MediaFormat.KEY_AAC_PROFILE, MediaCodecInfo.CodecProfileLevel.AACObjectLC);
+        aac.setInteger(MediaFormat.KEY_BIT_RATE, 64000 * format.channelCount);
+        MediaCodec encoder = MediaCodec.createEncoderByType(MediaFormat.MIMETYPE_AUDIO_AAC);
+        try {
+            encoder.configure(aac, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE);
+            encoder.start();
+        } catch (RuntimeException e) {
+            encoder.release();
+            throw e;
+        }
+        return encoder;
     }
 
     private static MediaFormat selectAudio(MediaExtractor extractor) throws IOException {

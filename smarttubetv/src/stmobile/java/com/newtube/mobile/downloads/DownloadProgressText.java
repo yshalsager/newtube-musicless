@@ -24,14 +24,16 @@ final class DownloadProgressText {
             }
             case DownloadItem.STATE_PROCESSING:
                 return item.musicPercent >= 0
-                        ? context.getString(R.string.mobile_download_state_removing_music, item.musicPercent)
+                        ? context.getString(item.voicesOnly ? R.string.mobile_download_state_removing_music
+                                : R.string.mobile_download_state_skipping_silence, item.musicPercent)
                         : context.getString(R.string.mobile_download_state_processing);
             case DownloadItem.STATE_FAILED:
                 return item.error != null ? item.error : context.getString(R.string.mobile_download_error_generic);
             case DownloadItem.STATE_DONE:
             default: {
                 String quality = item.isAudioOnly()
-                        ? context.getString(R.string.mobile_download_audio_only)
+                        ? context.getString(item.skipSilence ? R.string.mobile_download_audio_no_silence
+                                : R.string.mobile_download_audio_only)
                         : item.qualityLabel != null ? item.qualityLabel : "";
                 String size = DownloadOptions.formatBytes(item.bytesTotal);
                 return size.isEmpty() || quality.isEmpty() ? quality + size

@@ -8419,7 +8419,7 @@ public class MobilePlaybackActivity extends MobileActivity
         String type = getContentResolver().getType(uri);
         String title = video.title != null ? video.title.replaceFirst("\\.[A-Za-z0-9]{2,5}$", "").trim() : "";
         com.newtube.mobile.downloads.MobileDownloadService.enqueue(this, DownloadItem.fromPhone(video.localUri,
-                title.isEmpty() ? "musicless" : title, type != null && type.startsWith("audio/")));
+                title.isEmpty() ? "musicless" : title, type != null && type.startsWith("audio/"), false));
         updateDownloadPill();
     }
 
