@@ -280,6 +280,10 @@ android {
     }
 
     packagingOptions {
+        // Musicless fork: native libraries are stored compressed (arm64 APK 85 -> ~43 MB, also for every
+        // in-app update); Android extracts them at install (~25 MB more on disk). NewTube builds keep the
+        // default, uncompressed libraries, so they stay byte-identical (F-Droid twin).
+        if (project.hasProperty("forkAppId")) jniLibs.useLegacyPackaging = true
         // openvpn module fix: More than one file was found with OS independent path 'META-INF/com.android.tools/proguard/coroutines.pro'
         //exclude 'META-INF/com.android.tools/proguard/coroutines.pro'
         // Not working!
