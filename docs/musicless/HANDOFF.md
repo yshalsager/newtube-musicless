@@ -40,7 +40,7 @@ ExoPlayer audio decoder
 | `MusiclessDsp` | Spleeter's STFT/ISTFT and the voice mask `v / (v + 2a)`, ported from ieasybooks/musicless. The processor's worker keeps only the full-size (512-frame) one between windows; the small ramp sizes are built per use (~22 MB saved). |
 | `MusiclessAudioSink` | Feeds the processor outside Media3's synchronous loop, writes finished voices to the AudioTrack (also from `hasPendingData()`, so they play even when no new input arrives), and reports a **hold** while voices aren't ready. Voices go to `DefaultAudioSink` in 20 ms slices (`SLICE_BYTES`): its `SilenceSkippingAudioProcessor` rescans all remaining input per ~10 ms step, so a whole 12 s window froze playback for seconds with skip silence on. |
 | `MusiclessHold` | Tells the player screen about holds; it shows "Preparing voices…" and keeps the clock from running ahead. A 100 ms debounce ignores short AudioTrack gaps. |
-| `MusiclessFile` | Removes the music from a download (or a phone file's "Save without music" copy) before it is saved (`DownloadJob.removeMusic`): decode → `MusiclessAudioProcessor` → AAC, then NewTube's muxer joins it with the video. Fails the download ("Couldn't remove the music") rather than save a silent file or one with music. While a video is open it only feeds the model when the model thread is idle. |
+| `MusiclessFile` | Re-encodes a download's audio (or a phone file's "Save without music" copy) before it is saved (`DownloadJob.processAudio`): decode → an `AudioProcessingPipeline` of `MusiclessAudioProcessor` (music removal) and/or Media3's `SilenceSkippingAudioProcessor` (skip silence, the player's defaults) → AAC, then NewTube's muxer joins it with the video. Fails the download ("Couldn't remove the music", or "Couldn't process the audio" when only skipping silence) rather than save a silent file or one with music. While a video is open it only feeds the model when the model thread is idle. |
 | `MusiclessDownloadGate` | Pauses playback while the model downloads, without losing the user's play/pause choice. |
 
 Where it plugs into the app:
@@ -59,6 +59,11 @@ Where it plugs into the app:
   `MusiclessAudioSink.voicesOnlySource`, and the processor passes the audio through without the model;
   every other source resets it, so it is separated as usual. Downloads made with the switch off (or
   before this) keep their music.
+- Audio without silence: the download sheet (`DownloadPicker`) has a "Skip silence" switch under the
+  rungs, starting from the player's setting; it applies to "Audio only" and sets
+  `DownloadItem.skipSilence` (persisted). The file is named "… (no silence)", and it is a separate
+  copy: `findDone`/`retirePreviousCopies` match on `skipSilence`, so it doesn't replace (or count as)
+  the normal audio download. Progress reads "Skipping silence" when no music is removed.
 
 ### Phone files
 
@@ -70,7 +75,8 @@ Code: `smarttubetv/src/stmobile/java/com/newtube/mobile/localmedia/`.
   seeks the file later.
 - Each file resumes from its own position (`common/.../misc/LocalPositions`, prefs `local_positions`).
 - "Save without music" (`MobilePlaybackActivity.saveWithoutMusic`) enqueues
-  `DownloadItem.fromPhone`; `DownloadJob.savePhoneFile` separates it even with the playback switch
+  `DownloadItem.fromPhone`; for an audio file it first offers "Save without music" or "Save without
+  music and silence" (`skipSilence`); `DownloadJob.savePhoneFile` separates it even with the playback switch
   off and writes the copy to Movies/NewTube (Music/NewTube for audio). The copy is marked voices-only,
   so it isn't offered "Save without music" again.
 - `SubtitleFile` adds an SRT/VTT/ASS/TTML file to a download or phone file and detects old Arabic
@@ -190,7 +196,7 @@ In the fork's Actions settings, NewTube's `discord`, `virustotal_scan`, `update-
    player call) and a device check before tagging:
    `./gradlew :smarttubetv:testStmobileDebugUnitTest`,
    and on an x86_64 emulator the download tests:
-   `./gradlew -PemulatorAbi :smarttubetv:connectedStmobileDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=com.newtube.mobile.player.MusiclessFileTest,com.newtube.mobile.downloads.MediaMuxHelperTest`.
+   `./gradlew -PemulatorAbi :smarttubetv:connectedStmobileDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=com.newtube.mobile.player.MusiclessFileTest,com.newtube.mobile.downloads.MediaMuxHelperTest` (or drop the `-P...class=` filter to run them all).
 
 ## Building locally
 

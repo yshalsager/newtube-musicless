@@ -35,7 +35,9 @@ and keeps the voices. Made for Muslims who avoid music, with an Arabic interface
   makes a copy with only the voices (in Movies/NewTube, or Music/NewTube for audio) that plays in
   any app; the original stays as it is.
 - **Skip silence.** A player menu option that fast-forwards through silent parts. With music
-  removal on, music-only parts (an intro, a jingle) are silent too, so they're skipped.
+  removal on, music-only parts (an intro, a jingle) are silent too, so they're skipped. Audio
+  downloads can skip it too: a "Skip silence" switch in the download sheet, or "Save without music
+  and silence" for an audio file from your phone, saves a shorter file without the silent parts.
 - **Subtitle files** (SRT, VTT, ASS, TTML) for downloads and phone files; old Arabic subtitles are
   read with the right encoding.
 - **Defaults for a Muslim audience** on a fresh install: Arabic interface, no Home feed (YouTube's
@@ -95,7 +97,8 @@ in **[docs/musicless/HANDOFF.md](docs/musicless/HANDOFF.md)**.
 - **ملفات هاتفك أيضًا**: افتح أي فيديو أو ملف صوتي من التطبيق أو من «فتح باستخدام» فتُزال موسيقاه
   أثناء التشغيل، وزر «حفظ بدون موسيقى» يصنع منه نسخة بلا موسيقى ويبقى الأصل كما هو.
 - **تخطّي الصمت**: خيار في قائمة المشغّل يتجاوز الأجزاء الصامتة بسرعة، ومع إزالة الموسيقى يتجاوز
-  أيضًا الأجزاء التي فيها موسيقى فقط.
+  أيضًا الأجزاء التي فيها موسيقى فقط. ويمكن حفظ الصوت بلا صمت أيضًا: مفتاح «تخطّي الصمت» في نافذة
+  التنزيل، أو «حفظ بدون موسيقى وصمت» لملف صوتي من هاتفك، فيُحفَظ ملف أقصر بلا الأجزاء الصامتة.
 - **ملفات الترجمة**: أضف ترجمة من ملف (SRT وVTT وASS وTTML) للفيديوهات المنزّلة وملفات الهاتف.
 - **إعدادات مناسبة**: واجهة عربية، بدون الصفحة الرئيسية ولا المقاطع القصيرة (Shorts)، بدون
   اقتراحات «التالي»، وصور مصغّرة من لقطات الفيديو نفسه.
