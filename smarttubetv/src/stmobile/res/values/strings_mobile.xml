@@ -158,6 +158,7 @@
     <string name="mobile_you_explore">Explore</string>
     <string name="mobile_open_file">Open a file</string>
     <string name="mobile_save_without_music">Save without music</string>
+    <string name="mobile_save_without_music_and_silence">Save without music and silence</string>
     <string name="mobile_player_skip_silence">Skip silence</string>
     <string name="mobile_save_source_unreadable">Can\'t read the original file. Open it again to save it.</string>
     <string name="mobile_download_pill_saved">Saved</string>
