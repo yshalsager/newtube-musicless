@@ -349,7 +349,7 @@ public final class DownloadPicker {
     }
 
     /** The Downloads tab, as the download notification opens it. */
-    private static void openDownloads(Context context) {
+    static void openDownloads(Context context) {
         context.startActivity(new Intent(context, MobileBrowseActivity.class)
                 .setAction(MobileBrowseActivity.ACTION_OPEN_DOWNLOADS)
                 .setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP

@@ -27,6 +27,9 @@ public final class VideoDownloads {
     public interface Handler {
         void requestDownload(Context context, Video video);
 
+        /** Every video of a playlist card, in one quality or audio only. */
+        void requestPlaylistDownload(Context context, Video playlist);
+
         /** Cards for the Downloads section, newest first; the SAME instances across calls. */
         List<Video> listSectionVideos();
 
@@ -53,6 +56,18 @@ public final class VideoDownloads {
     public static boolean canDownload(@Nullable Video video) {
         return isAvailable() && video != null && video.hasVideo() && !video.isLive && !video.isUpcoming
                 && !video.isLocal();
+    }
+
+    /** A card for a whole playlist (Playlists, search, a channel's playlists). */
+    public static boolean canDownloadPlaylist(@Nullable Video video) {
+        return isAvailable() && video != null && !video.hasVideo() && video.isPlaylistCard();
+    }
+
+    public static void requestPlaylist(Context context, @Nullable Video playlist) {
+        Handler handler = sHandler;
+        if (handler != null && context != null && playlist != null) {
+            handler.requestPlaylistDownload(context, playlist);
+        }
     }
 
     public static List<Video> listSectionVideos() {

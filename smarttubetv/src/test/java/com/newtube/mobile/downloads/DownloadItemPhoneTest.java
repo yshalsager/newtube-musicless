@@ -45,6 +45,23 @@ public class DownloadItemPhoneTest {
         assertNull(registry.findDone(audio.videoId, DownloadOption.KIND_AUDIO));
     }
 
+    /** A playlist video has no streams until it starts, and keeps its choice and folder. */
+    @Test
+    public void playlistVideoKeepsItsChoiceThroughJson() throws Exception {
+        DownloadItem item = DownloadItem.forPlaylist("abc", "Lesson 3", "Teacher", null, false, 720, true,
+                "Course", "batch-1", 5);
+
+        DownloadItem back = DownloadItem.fromJson(item.toJson());
+
+        assertTrue(back.choosesWhenStarted());
+        assertEquals(720, back.maxHeight);
+        assertEquals("Course", back.folder);
+        assertEquals("batch-1", back.batch);
+        assertFalse(back.skipSilence); // video: silence stays
+        back.videoItag = "136";
+        assertFalse(back.choosesWhenStarted());
+    }
+
     /** The button on a phone file shows a running save over an older finished copy. */
     @Test
     public void runningSaveWinsOverAFinishedCopy() {

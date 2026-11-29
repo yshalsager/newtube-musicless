@@ -55,6 +55,11 @@ public final class MobileDownloadService extends Service {
         start(context);
     }
 
+    public static void enqueueAll(Context context, java.util.List<DownloadItem> items) {
+        DownloadRegistry.instance(context).addAll(items);
+        start(context);
+    }
+
     /** Re-runs a failed item (part files, if any, resume where they stopped). */
     public static void retry(Context context, DownloadItem item) {
         item.state = DownloadItem.STATE_QUEUED;
@@ -213,6 +218,11 @@ public final class MobileDownloadService extends Service {
         }
 
         builder.setContentTitle(item.title);
+        if (item.batch != null) {
+            int[] at = DownloadRegistry.instance(this).batchPosition(item);
+            builder.setSubText(item.folder + com.newtube.mobile.ui.common.MetaSeparator.DOT
+                    + getString(R.string.mobile_download_batch, at[0], at[1]));
+        }
         if (item.state == DownloadItem.STATE_PROCESSING && item.musicPercent < 0) {
             builder.setContentText(getString(R.string.mobile_download_state_processing))
                     .setProgress(0, 0, true);

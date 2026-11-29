@@ -46,6 +46,22 @@ public class DownloadOptionsTest {
         assertFalse(options.get(0).isProgressive());
     }
 
+    /** A playlist row "Up to 720p": the tallest rung at or below it, else the shortest there is. */
+    @Test
+    public void playlistPicksTheTallestRungAtOrBelowItsHeight() {
+        List<DownloadOption> options = DownloadOptions.build(Arrays.asList(
+                FakeMediaFormat.video("134", 360, 400_000, 20_000_000),
+                FakeMediaFormat.video("137", 1080, 2_500_000, 120_000_000),
+                FakeMediaFormat.video("135", 480, 800_000, 40_000_000),
+                AAC), null);
+
+        assertEquals(480, DownloadOptions.pick(options, false, 720).height);
+        assertEquals(1080, DownloadOptions.pick(options, false, 1080).height);
+        assertEquals(360, DownloadOptions.pick(options, false, 240).height);
+        assertTrue(DownloadOptions.pick(options, true, 0).isAudioOnly());
+        assertNull(DownloadOptions.pick(DownloadOptions.build(Collections.singletonList(AAC), null), false, 720));
+    }
+
     @Test
     public void sameHeightKeepsTheHigherBitrateVariant() {
         FakeMediaFormat p60 = FakeMediaFormat.video("299", 1080, 4_000_000, 200_000_000).label("1080p60");

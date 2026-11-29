@@ -28,9 +28,10 @@ public final class DownloadItem {
     @Nullable public final String thumbUrl;
     /** {@link DownloadOption#KIND_VIDEO} or {@link DownloadOption#KIND_AUDIO}. */
     public final int kind;
-    @Nullable public final String qualityLabel;
-    @Nullable public final String videoItag;
-    @Nullable public final String audioItag;
+    /** Set when the item is created, or when a playlist video starts ({@link #choosesWhenStarted}). */
+    @Nullable public volatile String qualityLabel;
+    @Nullable public volatile String videoItag;
+    @Nullable public volatile String audioItag;
     /**
      * Which language variant of {@link #audioItag} was picked ({@link DownloadOptions#audioTrackKey}):
      * every dub shares the itag, so a re-resolve must match this too, and a kept audio part is
@@ -59,6 +60,12 @@ public final class DownloadItem {
      * {@link #videoId} is then a private placeholder that never reaches YouTube.
      */
     @Nullable public volatile String sourceUri;
+    /** A playlist video: the tallest rung at or below this is picked when it starts (0 for audio). */
+    public volatile int maxHeight;
+    /** A playlist download: the playlist's title, the folder its files go in. */
+    @Nullable public volatile String folder;
+    /** The items queued together from one playlist, for "3 of 25". */
+    @Nullable public volatile String batch;
     /** Short, user-facing failure reason (already localized) or null. */
     @Nullable public volatile String error;
 
@@ -106,6 +113,27 @@ public final class DownloadItem {
         item.videoIndex = option.video != null ? option.video.getIndex() : null;
         item.audioIndex = option.audio != null ? option.audio.getIndex() : null;
         return item;
+    }
+
+    /**
+     * A playlist video. Its rung is picked when it starts, from fresh formats: queued links would
+     * expire long before the last video of a big playlist is reached.
+     */
+    public static DownloadItem forPlaylist(String videoId, String title, @Nullable String author,
+                                           @Nullable String thumbUrl, boolean audioOnly, int maxHeight,
+                                           boolean skipSilence, String folder, String batch, long createdAt) {
+        DownloadItem item = new DownloadItem(UUID.randomUUID().toString(), videoId, title, author, thumbUrl,
+                audioOnly ? DownloadOption.KIND_AUDIO : DownloadOption.KIND_VIDEO, null, null, null, createdAt);
+        item.maxHeight = audioOnly ? 0 : maxHeight;
+        item.skipSilence = skipSilence && audioOnly;
+        item.folder = folder;
+        item.batch = batch;
+        return item;
+    }
+
+    /** No stream chosen yet: a playlist video, until its job starts. */
+    public boolean choosesWhenStarted() {
+        return videoItag == null && audioItag == null && !isFromPhone();
     }
 
     /** "Save without music" for a file from the phone. */
@@ -176,6 +204,9 @@ public final class DownloadItem {
         json.put("skipSilence", skipSilence);
         json.put("clipStartMs", clipStartMs);
         json.put("clipEndMs", clipEndMs);
+        json.put("maxHeight", maxHeight);
+        json.putOpt("folder", folder);
+        json.putOpt("batch", batch);
         json.putOpt("sourceUri", sourceUri);
         json.putOpt("error", error);
         return json;
@@ -199,6 +230,9 @@ public final class DownloadItem {
         item.skipSilence = json.optBoolean("skipSilence", false);
         item.clipStartMs = json.optLong("clipStartMs", -1);
         item.clipEndMs = json.optLong("clipEndMs", -1);
+        item.maxHeight = json.optInt("maxHeight", 0);
+        item.folder = optString(json, "folder");
+        item.batch = optString(json, "batch");
         item.sourceUri = optString(json, "sourceUri");
         item.error = optString(json, "error");
         return item;

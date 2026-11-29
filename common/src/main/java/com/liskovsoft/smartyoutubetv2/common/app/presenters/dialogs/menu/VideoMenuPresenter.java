@@ -343,6 +343,15 @@ public class VideoMenuPresenter extends BaseMenuPresenter {
             return;
         }
 
+        if (VideoDownloads.canDownloadPlaylist(mVideo)) {
+            mDialogPresenter.appendSingleButton(
+                    UiOptionItem.from(
+                            getContext().getString(R.string.dialog_download_playlist),
+                            optionItem -> VideoDownloads.requestPlaylist(getContext(), mVideo)
+                    ));
+            return;
+        }
+
         if (!VideoDownloads.canDownload(mVideo) || mVideo.isPlaylistAsChannel()) {
             return;
         }

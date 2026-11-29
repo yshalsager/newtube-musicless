@@ -311,6 +311,15 @@
     <string name="mobile_download_clip_to">إلى</string>
     <string name="mobile_download_clip_invalid">أدخل وقتًا ضمن مدة الفيديو، والبداية قبل النهاية</string>
     <string name="mobile_download_clip_hint">مدة الفيديو %1$s. يبدأ الجزء من أقرب إطار رئيسي، قبل الموعد بثوانٍ قليلة على الأكثر.</string>
+    <string name="mobile_download_playlist_count">عدد الفيديوهات: %1$d</string>
+    <string name="mobile_download_playlist_up_to">حتى %1$s</string>
+    <string name="mobile_download_playlist_size">احسب الحجم</string>
+    <string name="mobile_download_playlist_size_summary">يسأل يوتيوب عن كل فيديو، فيستغرق بعض الوقت</string>
+    <string name="mobile_download_playlist_measuring">جارٍ حساب الحجم، عدد الفيديوهات: %1$d…</string>
+    <string name="mobile_download_playlist_started">بدأ التنزيل، عدد الفيديوهات: %1$d</string>
+    <string name="mobile_download_playlist_all_here">كلها منزّلة من قبل</string>
+    <string name="mobile_download_playlist_empty">لا فيديوهات للتنزيل في هذه القائمة</string>
+    <string name="mobile_download_batch">%1$d من %2$d</string>
     <string name="mobile_download_already">تم تنزيله بالفعل</string>
     <string name="mobile_download_state_queued">في انتظار التنزيل</string>
     <string name="mobile_download_state_downloading">جارٍ التنزيل · %1$d%% · %2$s من %3$s</string>

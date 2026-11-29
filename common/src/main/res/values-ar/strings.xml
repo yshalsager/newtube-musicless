@@ -751,6 +751,7 @@
     </plurals>
     <string name="header_downloads">التنزيلات</string>
     <string name="dialog_download">تنزيل</string>
+    <string name="dialog_download_playlist">تنزيل القائمة</string>
     <string name="msg_sign_in_to_save">سجّل الدخول لحفظ الفيديوهات في قوائم التشغيل</string>
     <string name="about_app">حول %1$s</string>
     <string name="about_source_code">الشيفرة المصدرية</string>

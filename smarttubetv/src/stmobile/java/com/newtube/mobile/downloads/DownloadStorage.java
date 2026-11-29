@@ -51,7 +51,9 @@ final class DownloadStorage {
         mContext = context.getApplicationContext();
     }
 
-    Target create(String fileName, boolean audioOnly) throws IOException {
+    /** @param folder a playlist's folder inside NewTube's, or null */
+    Target create(String fileName, boolean audioOnly, @Nullable String folder) throws IOException {
+        String path = folder != null ? FOLDER + File.separator + folder : FOLDER;
         String mime = audioOnly ? "audio/mp4" : "video/mp4";
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
@@ -60,7 +62,7 @@ final class DownloadStorage {
             values.put(MediaStore.MediaColumns.DISPLAY_NAME, fileName);
             values.put(MediaStore.MediaColumns.MIME_TYPE, mime);
             values.put(MediaStore.MediaColumns.RELATIVE_PATH,
-                    (audioOnly ? "Music" : "Movies") + File.separator + FOLDER);
+                    (audioOnly ? "Music" : "Movies") + File.separator + path);
             values.put(MediaStore.MediaColumns.IS_PENDING, 1);
 
             Uri collection = audioOnly
@@ -78,7 +80,7 @@ final class DownloadStorage {
             return new Target(uri, null, pfd);
         }
 
-        File dir = legacyDir();
+        File dir = legacyDir(path);
         if (dir == null) {
             throw new IOException("no external storage");
         }
@@ -193,13 +195,13 @@ final class DownloadStorage {
     }
 
     @Nullable
-    private File legacyDir() {
+    private File legacyDir(String path) {
         File[] dirs = mContext.getExternalMediaDirs();
         File base = dirs != null && dirs.length > 0 ? dirs[0] : null;
         if (base == null) {
             return null;
         }
-        File dir = new File(base, FOLDER);
+        File dir = new File(base, path);
         //noinspection ResultOfMethodCallIgnored
         dir.mkdirs();
         return dir.isDirectory() ? dir : null;

@@ -383,14 +383,38 @@ public final class DownloadOptions {
 
     /** A file name the media store and every file system accept; falls back to the video id. */
     public static String fileNameFor(@Nullable String title, String videoId, String extension) {
+        return safeName(title, videoId) + "." + extension;
+    }
+
+    /** A file or folder name: no path or reserved characters, at most 120 of them. */
+    public static String safeName(@Nullable String title, String fallback) {
         String base = title == null ? "" : title;
         base = base.replaceAll("[\\\\/:*?\"<>|\\p{Cntrl}]", " ").replaceAll("\\s+", " ").trim();
         if (base.isEmpty()) {
-            base = videoId;
+            base = fallback;
         }
         if (base.length() > 120) {
             base = base.substring(0, 120).trim();
         }
-        return base + "." + extension;
+        return base;
+    }
+
+    /**
+     * A playlist's choice for one video: audio only, or the tallest video rung at or below
+     * {@code maxHeight} (the shortest one when all are taller). Null when there is none.
+     */
+    @Nullable
+    public static DownloadOption pick(List<DownloadOption> options, boolean audioOnly, int maxHeight) {
+        DownloadOption shortest = null;
+        for (DownloadOption option : options) {
+            if (option.isAudioOnly() != audioOnly) {
+                continue;
+            }
+            if (audioOnly || option.height <= maxHeight) {
+                return option; // tallest first
+            }
+            shortest = option;
+        }
+        return shortest;
     }
 }
