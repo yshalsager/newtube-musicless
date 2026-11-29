@@ -76,6 +76,15 @@ Where it plugs into the app:
   before From (`MediaMuxHelper.keyframeAtOrBefore`), the audio from the same moment, and music
   removal and skip silence then process only the clip. Files are named "… (12.30–18.00)" and are
   separate copies (`findDone` skips clips).
+- Playlists: a playlist card's menu has "Download playlist" (`VideoDownloads.canDownloadPlaylist`,
+  handled by `PlaylistDownloadPicker`). It loads the videos page by page as the playlist screen
+  does (`ContentService.getGroupObserve`, then `continueGroupObserve`; at most 500), and offers
+  "Up to 1080p/720p/480p/360p", "Audio only", the skip silence switch and "Calculate size" (one
+  format lookup per video). Each video not already downloaded becomes a `DownloadItem.forPlaylist`
+  with no itags: its job picks the rung when it starts (`DownloadOptions.pick`, the tallest at or
+  below the height, from fresh formats, since queued links expire), before it decides which parts
+  to fetch. Files go in `Movies|Music/NewTube/<playlist>` (`DownloadItem.folder`); the service
+  runs one job at a time, and the notification shows "<playlist> · 3 of 25" (`batch`).
 
 ### Phone files
 

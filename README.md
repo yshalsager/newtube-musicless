@@ -32,6 +32,9 @@ and keeps the voices. Made for Muslims who avoid music, with an Arabic interface
   with only the voices, so it plays without music in the gallery and any other app.
 - **Download part of a video.** "Part of the video" in the download sheet saves only the minutes
   you pick (from the current position when opened from the player), and fetches only that part.
+- **Download a whole playlist.** "Download playlist" in a playlist's menu saves every video, up to
+  the quality you pick or audio only, into a folder named after the playlist. "Calculate size"
+  shows the total first.
 - **Your phone's files too.** Open a video or audio file from the app or with "Open with": the
   music is removed while it plays, and each file resumes where you left it. "Save without music"
   makes a copy with only the voices (in Movies/NewTube, or Music/NewTube for audio) that plays in
@@ -98,6 +101,8 @@ in **[docs/musicless/HANDOFF.md](docs/musicless/HANDOFF.md)**.
 - **التنزيلات بدون موسيقى أيضًا**: يُحفَظ الفيديو المحمَّل بالأصوات فقط، فيعمل بدون موسيقى في أي تطبيق.
 - **تنزيل جزء من الفيديو**: «جزء من الفيديو» في نافذة التنزيل يحفظ الدقائق التي تختارها فقط (من موضعك
   الحالي إن فتحتها من المشغّل)، ويُنزّل هذا الجزء وحده.
+- **تنزيل قائمة تشغيل كاملة**: «تنزيل القائمة» في قائمة خيارات أي قائمة تشغيل يحفظ كل فيديوهاتها بالجودة
+  التي تختارها أو صوتًا فقط، في مجلد باسم القائمة. و«احسب الحجم» يعرض الحجم الكلي قبل البدء.
 - **ملفات هاتفك أيضًا**: افتح أي فيديو أو ملف صوتي من التطبيق أو من «فتح باستخدام» فتُزال موسيقاه
   أثناء التشغيل، وزر «حفظ بدون موسيقى» يصنع منه نسخة بلا موسيقى ويبقى الأصل كما هو.
 - **تخطّي الصمت**: خيار في قائمة المشغّل يتجاوز الأجزاء الصامتة بسرعة، ومع إزالة الموسيقى يتجاوز
