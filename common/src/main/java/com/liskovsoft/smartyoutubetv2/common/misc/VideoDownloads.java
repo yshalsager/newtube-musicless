@@ -65,12 +65,13 @@ public final class VideoDownloads {
 
     /**
      * The card's playlist: its playlistId (a card that also names its first video has both), or a
-     * search lockup's browse id, "VL" + the playlist id.
+     * search lockup's browse id, "VL" + the playlist id. Null for a Mix ("RD..."): it has no
+     * playlist page, only playback, so its card keeps the video's own Download.
      */
     @Nullable
     public static String playlistIdOf(Video video) {
         if (video.playlistId != null) {
-            return video.playlistId;
+            return video.playlistId.startsWith("RD") ? null : video.playlistId;
         }
         return video.channelId != null && video.channelId.startsWith("VL") ? video.channelId.substring(2) : null;
     }

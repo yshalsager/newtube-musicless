@@ -62,6 +62,20 @@ public class DownloadItemPhoneTest {
         assertFalse(back.choosesWhenStarted());
     }
 
+    /** A Mix has no playlist page: its card keeps the video's Download. */
+    @Test
+    public void mixIsNotADownloadablePlaylist() {
+        com.liskovsoft.smartyoutubetv2.common.app.models.data.Video mix =
+                new com.liskovsoft.smartyoutubetv2.common.app.models.data.Video();
+        mix.playlistId = "RDabc";
+        assertNull(com.liskovsoft.smartyoutubetv2.common.misc.VideoDownloads.playlistIdOf(mix));
+        mix.playlistId = "PLabc";
+        assertEquals("PLabc", com.liskovsoft.smartyoutubetv2.common.misc.VideoDownloads.playlistIdOf(mix));
+        mix.playlistId = null;
+        mix.channelId = "VLPLxyz";
+        assertEquals("PLxyz", com.liskovsoft.smartyoutubetv2.common.misc.VideoDownloads.playlistIdOf(mix));
+    }
+
     /** The button on a phone file shows a running save over an older finished copy. */
     @Test
     public void runningSaveWinsOverAFinishedCopy() {
