@@ -76,9 +76,16 @@ Where it plugs into the app:
   before From (`MediaMuxHelper.keyframeAtOrBefore`), the audio from the same moment, and music
   removal and skip silence then process only the clip. Files are named "… (12.30–18.00)" and are
   separate copies (`findDone` skips clips).
-- Playlists: a playlist card's menu has "Download playlist" (`VideoDownloads.canDownloadPlaylist`,
-  handled by `PlaylistDownloadPicker`). It loads the videos page by page as the playlist screen
-  does (`ContentService.getGroupObserve`, then `continueGroupObserve`; at most 500), and offers
+- Audio only: one row per AAC itag (`DownloadOptions.pickAudioRungs`: 48 kbps, ~128 kbps ...) in
+  the language `pickAudio` takes, with its bitrate; "already downloaded" matches the itag, and a
+  finished copy replaces the other bitrate's, as a video quality does. Videos mux the best track.
+  Opus (webm) isn't offered: the muxer writes MP4.
+- Playlists: any playlist card with a playlist id (`VideoDownloads.playlistIdOf`: its playlistId,
+  or a search lockup's "VL" browse id) has "Download playlist" instead of "Download", handled by
+  `PlaylistDownloadPicker`; a Mix ("RD…") has no playlist page and keeps the video's Download. It
+  loads the playlist's browse page (`getChannelObserve("VL" + id)`, the page a playlist opens)
+  and its next pages (`continueGroupObserve`; at most 500); use `firstElement().blockingGet()`,
+  since RxJava 3's `blockingFirst(null)` throws. It offers
   "Up to 1080p/720p/480p/360p", "Audio only", the skip silence switch and "Calculate size" (one
   format lookup per video). Each video not already downloaded becomes a `DownloadItem.forPlaylist`
   with no itags: its job picks the rung when it starts (`DownloadOptions.pick`, the tallest at or

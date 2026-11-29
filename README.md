@@ -29,12 +29,13 @@ and keeps the voices. Made for Muslims who avoid music, with an Arabic interface
   with a small AI model and plays only the voices. Turn it on or off in Settings or in the
   player's menu (the gear icon), for videos and audio-only playback.
 - **Downloads without music too.** With music removal on, a downloaded video or audio file is saved
-  with only the voices, so it plays without music in the gallery and any other app.
+  with only the voices, so it plays without music in the gallery and any other app. Audio only
+  comes in every quality YouTube offers (48 kbps, 128 kbps ...).
 - **Download part of a video.** "Part of the video" in the download sheet saves only the minutes
   you pick (from the current position when opened from the player), and fetches only that part.
-- **Download a whole playlist.** "Download playlist" in a playlist's menu saves every video, up to
-  the quality you pick or audio only, into a folder named after the playlist. "Calculate size"
-  shows the total first.
+- **Download a whole playlist.** "Download playlist" in any playlist's menu (search results and
+  your Playlists tab included) saves every video, up to the quality you pick or audio only, into a
+  folder named after the playlist. "Calculate size" shows the total first.
 - **Your phone's files too.** Open a video or audio file from the app or with "Open with": the
   music is removed while it plays, and each file resumes where you left it. "Save without music"
   makes a copy with only the voices (in Movies/NewTube, or Music/NewTube for audio) that plays in
@@ -99,10 +100,11 @@ in **[docs/musicless/HANDOFF.md](docs/musicless/HANDOFF.md)**.
   اصطناعي صغير، ويشغّل الأصوات فقط. التشغيل والإيقاف من الإعدادات أو من قائمة المشغّل.
 - **المعالجة على هاتفك**: لا يُرسَل أي صوت إلى أي خادم.
 - **التنزيلات بدون موسيقى أيضًا**: يُحفَظ الفيديو المحمَّل بالأصوات فقط، فيعمل بدون موسيقى في أي تطبيق.
+  و«الصوت فقط» متاح بكل الجودات التي يتيحها يوتيوب (48 و128 كيلوبت/ث ...).
 - **تنزيل جزء من الفيديو**: «جزء من الفيديو» في نافذة التنزيل يحفظ الدقائق التي تختارها فقط (من موضعك
   الحالي إن فتحتها من المشغّل)، ويُنزّل هذا الجزء وحده.
-- **تنزيل قائمة تشغيل كاملة**: «تنزيل القائمة» في قائمة خيارات أي قائمة تشغيل يحفظ كل فيديوهاتها بالجودة
-  التي تختارها أو صوتًا فقط، في مجلد باسم القائمة. و«احسب الحجم» يعرض الحجم الكلي قبل البدء.
+- **تنزيل قائمة تشغيل كاملة**: «تنزيل القائمة» في قائمة خيارات أي قائمة تشغيل (ومنها نتائج البحث وقوائمك)
+  يحفظ كل فيديوهاتها بالجودة التي تختارها أو صوتًا فقط، في مجلد باسم القائمة. و«احسب الحجم» يعرض الحجم الكلي قبل البدء.
 - **ملفات هاتفك أيضًا**: افتح أي فيديو أو ملف صوتي من التطبيق أو من «فتح باستخدام» فتُزال موسيقاه
   أثناء التشغيل، وزر «حفظ بدون موسيقى» يصنع منه نسخة بلا موسيقى ويبقى الأصل كما هو.
 - **تخطّي الصمت**: خيار في قائمة المشغّل يتجاوز الأجزاء الصامتة بسرعة، ومع إزالة الموسيقى يتجاوز
