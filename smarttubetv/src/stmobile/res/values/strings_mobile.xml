@@ -403,6 +403,12 @@
     <string name="mobile_download_audio_only">Audio only</string>
     <string name="mobile_download_audio_no_silence">Audio only, no silence</string>
     <string name="mobile_download_skip_silence_summary">Audio only: a shorter file without the silent parts</string>
+    <string name="mobile_download_clip">Part of the video</string>
+    <string name="mobile_download_clip_whole">Whole video</string>
+    <string name="mobile_download_clip_from">From</string>
+    <string name="mobile_download_clip_to">To</string>
+    <string name="mobile_download_clip_invalid">Enter a time within the video, the start before the end</string>
+    <string name="mobile_download_clip_hint">The video is %1$s long. The part starts at the nearest key frame, a few seconds early at most.</string>
     <string name="mobile_download_already">already downloaded</string>
     <string name="mobile_download_state_queued">Waiting to download</string>
     <string name="mobile_download_state_downloading">Downloading · %1$d%% · %2$s of %3$s</string>

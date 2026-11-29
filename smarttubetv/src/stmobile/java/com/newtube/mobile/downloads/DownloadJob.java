@@ -46,6 +46,9 @@ final class DownloadJob {
     private final StreamFetcher mFetcher;
     private final Listener mListener;
     private long mLastNotifyMs;
+    /** Where each part file's time 0 is in the video: a clip's first fetched chunk, else 0. */
+    private long mVideoOriginUs;
+    private long mAudioOriginUs;
 
     DownloadJob(Context context, DownloadItem item, DownloadRegistry registry, Listener listener) {
         mContext = context.getApplicationContext();
@@ -77,7 +80,14 @@ final class DownloadJob {
                 if (mItem.cancelRequested) {
                     throw new StreamFetcher.CancelledException();
                 }
-                publish(source(videoPart), source(processAudio(audioSource, voicesPart)));
+                MusiclessFile.Source video = source(videoPart);
+                MusiclessFile.Source audio = source(audioSource);
+                if (mItem.isClip()) {
+                    MusiclessFile.Source[] cut = cut(video, audio);
+                    video = cut[0];
+                    audio = cut[1];
+                }
+                publish(video, processAudio(audio, voicesPart));
             }
             mItem.state = DownloadItem.STATE_DONE;
             mItem.error = null;
@@ -174,6 +184,37 @@ final class DownloadJob {
     private void fetchPartsOnce(@Nullable File videoPart, @Nullable File audioPart) throws IOException {
         long videoLen = mItem.videoLength;
         long audioLen = mItem.audioLength;
+        // A clip fetches only its chunks when every part has a chunk index; else the whole parts
+        // (an old progressive format, a stream without an index) and cut() trims them.
+        ClipPart videoClip = null, audioClip = null;
+        mVideoOriginUs = 0;
+        mAudioOriginUs = 0;
+        if (mItem.isClip()) {
+            long fromUs = mItem.clipStartMs * 1000, toUs = mItem.clipEndMs * 1000;
+            videoClip = videoPart != null ? planClip(mItem.videoUrl, mItem.videoIndex, fromUs, toUs) : null;
+            if (videoPart == null || videoClip != null) {
+                // From the video's first chunk: the clip starts on its keyframe, at or before fromUs.
+                audioClip = audioPart != null
+                        ? planClip(mItem.audioUrl, mItem.audioIndex, videoClip != null ? videoClip.run.originUs : fromUs, toUs)
+                        : null;
+            }
+            if (audioPart != null && audioClip == null) {
+                videoClip = null;
+            }
+            // A part kept from the other way of fetching can't be resumed this way.
+            if (videoClip == null && videoPart != null && isClipPart(videoPart)) deletePart(videoPart);
+            if (audioClip == null && audioPart != null && isClipPart(audioPart)) deletePart(audioPart);
+            if (videoClip != null) {
+                videoLen = startClipPart(videoPart, videoClip);
+                mVideoOriginUs = videoClip.run.originUs;
+            }
+            if (audioClip != null) {
+                audioLen = startClipPart(audioPart, audioClip);
+                mAudioOriginUs = audioClip.run.originUs;
+            }
+            NetPath.log("download clip video=" + mItem.videoId + " chunks=" + (videoClip != null || audioClip != null)
+                    + " videoBytes=" + videoLen + " audioBytes=" + audioLen);
+        }
         long total = videoLen > 0 && (audioPart == null || audioLen > 0) ? videoLen + Math.max(0, audioLen) : -1;
         if (total > 0) {
             mItem.bytesTotal = total;
@@ -184,7 +225,7 @@ final class DownloadJob {
             if (mItem.videoUrl == null) {
                 throw new IOException("no video link");
             }
-            mFetcher.fetch(mItem.videoUrl, videoPart, videoLen, (fileBytes, streamTotal) -> {
+            mFetcher.fetch(mItem.videoUrl, videoPart, videoLen, offsetOf(videoClip), (fileBytes, streamTotal) -> {
                 done[0] = fileBytes;
                 return report(done[0] + done[1]);
             });
@@ -196,13 +237,105 @@ final class DownloadJob {
             }
             // Synced before any byte: what the part holds must survive a process death.
             DownloadOptions.writeAudioPartTrack(audioPart, mItem.audioTrack);
-            mFetcher.fetch(mItem.audioUrl, audioPart, audioLen, (fileBytes, streamTotal) -> {
+            mFetcher.fetch(mItem.audioUrl, audioPart, audioLen, offsetOf(audioClip), (fileBytes, streamTotal) -> {
                 done[1] = fileBytes;
                 return report(done[0] + done[1]);
             });
             done[1] = audioPart.length();
         }
         report(done[0] + done[1]);
+    }
+
+    /** A clip's part: the stream's header, then one run of chunks. */
+    private static final class ClipPart {
+        final byte[] header;
+        final DashIndex.Run run;
+
+        ClipPart(byte[] header, DashIndex.Run run) {
+            this.header = header;
+            this.run = run;
+        }
+    }
+
+    /** The chunks of [fromUs, toUs) in this stream, or null when it has no usable index. */
+    @Nullable
+    private ClipPart planClip(@Nullable String url, @Nullable String indexRange, long fromUs, long toUs) throws IOException {
+        long indexEnd = DashIndex.indexEnd(indexRange);
+        if (url == null || indexEnd <= 0 || indexEnd > 4 * 1024 * 1024) {
+            return null;
+        }
+        byte[] head = mFetcher.fetchBytes(url, 0, indexEnd);
+        try {
+            DashIndex index = DashIndex.parse(head);
+            return new ClipPart(java.util.Arrays.copyOf(head, index.headerBytes), index.run(fromUs, toUs));
+        } catch (IOException e) {
+            Log.w(TAG, "no chunk index, fetching the whole part: " + e);
+            return null;
+        }
+    }
+
+    /** Starts the part file with the header (unless it already does) and returns its full length. */
+    private static long startClipPart(File part, ClipPart clip) throws IOException {
+        if (!startsWith(part, clip.header) || "sidx".equals(thirdBox(part))) {
+            try (FileOutputStream out = new FileOutputStream(part)) {
+                out.write(clip.header);
+            }
+        }
+        return clip.header.length + clip.run.length;
+    }
+
+    private static boolean startsWith(File part, byte[] header) throws IOException {
+        if (part.length() < header.length) {
+            return false;
+        }
+        byte[] start = new byte[header.length];
+        try (java.io.DataInputStream in = new java.io.DataInputStream(new java.io.FileInputStream(part))) {
+            in.readFully(start);
+        }
+        return java.util.Arrays.equals(start, header);
+    }
+
+    /** A clip's part file: header (ftyp, moov) then chunks (moof), not a whole stream (sidx next) or a plain MP4. */
+    private static boolean isClipPart(File part) throws IOException {
+        String third = thirdBox(part);
+        return "moof".equals(third) || "".equals(third);
+    }
+
+    /** The type of the part's third top-level box; "" when it ends right after two, null when shorter. */
+    @Nullable
+    private static String thirdBox(File part) throws IOException {
+        if (!part.exists()) {
+            return null;
+        }
+        try (java.io.RandomAccessFile file = new java.io.RandomAccessFile(part, "r")) {
+            long at = 0;
+            for (int box = 0; box < 2; box++) {
+                if (at + 8 > file.length()) {
+                    return null;
+                }
+                file.seek(at);
+                long size = file.readInt() & 0xffffffffL;
+                if (size < 8) {
+                    return null;
+                }
+                at += size;
+            }
+            if (at == file.length()) {
+                return "";
+            }
+            if (at + 8 > file.length()) {
+                return null;
+            }
+            file.seek(at + 4);
+            byte[] type = new byte[4];
+            file.readFully(type);
+            return new String(type, java.nio.charset.StandardCharsets.US_ASCII);
+        }
+    }
+
+    /** Stream byte of file byte 0 for the offset fetch: file byte header.length is the run's first. */
+    private static long offsetOf(@Nullable ClipPart clip) {
+        return clip != null ? clip.run.offset - clip.header.length : 0;
     }
 
     private boolean report(long bytesDone) {
@@ -254,6 +387,8 @@ final class DownloadJob {
 
         mItem.videoUrl = video != null ? video.getUrl() : null;
         mItem.audioUrl = audio != null ? audio.getUrl() : null;
+        mItem.videoIndex = video != null ? video.getIndex() : null;
+        mItem.audioIndex = audio != null ? audio.getIndex() : null;
         long videoLength = DownloadOptions.lengthOf(video);
         long audioLength = DownloadOptions.lengthOf(audio);
         String resolvedTrack = DownloadOptions.audioTrackKey(audio);
@@ -315,13 +450,30 @@ final class DownloadJob {
      * The fetched part stays untouched for a retry.
      */
     @Nullable
-    private File processAudio(@Nullable File audioPart, @Nullable File voicesPart) throws IOException {
-        mItem.voicesOnly = audioPart != null && MusiclessPrefs.isOn(mContext);
-        if (audioPart == null || !mItem.voicesOnly && !mItem.skipSilence) {
-            return audioPart;
+    private MusiclessFile.Source processAudio(@Nullable MusiclessFile.Source audio, @Nullable File voicesPart)
+            throws IOException {
+        mItem.voicesOnly = audio != null && MusiclessPrefs.isOn(mContext);
+        if (audio == null || !mItem.voicesOnly && !mItem.skipSilence) {
+            return audio;
         }
-        process(MusiclessFile.Source.of(audioPart), voicesPart);
-        return voicesPart;
+        process(audio, voicesPart);
+        return MusiclessFile.Source.of(voicesPart);
+    }
+
+    /**
+     * A clip's windows into the parts. The video can only start on a keyframe, so the clip starts
+     * there (a few seconds early at most) and the audio from the same moment; both end at the
+     * clip's end. Times are the video's own, moved into each part file's time by its origin.
+     */
+    private MusiclessFile.Source[] cut(@Nullable MusiclessFile.Source video, @Nullable MusiclessFile.Source audio)
+            throws IOException {
+        long fromUs = mItem.clipStartMs * 1000;
+        long toUs = mItem.clipEndMs * 1000;
+        long zeroUs = video != null
+                ? mVideoOriginUs + MediaMuxHelper.keyframeAtOrBefore(video, fromUs - mVideoOriginUs) : fromUs;
+        return new MusiclessFile.Source[] {
+                video != null ? video.window(zeroUs - mVideoOriginUs, toUs - mVideoOriginUs) : null,
+                audio != null ? audio.window(Math.max(0, zeroUs - mAudioOriginUs), toUs - mAudioOriginUs) : null};
     }
 
     /**
@@ -414,6 +566,7 @@ final class DownloadJob {
         mListener.onProgress(mItem);
 
         String title = mItem.isFromPhone() ? mItem.title + " (musicless)" : mItem.title;
+        if (mItem.isClip()) title += " (" + ClipTime.range(mItem.clipStartMs, mItem.clipEndMs).replace(':', '.') + ")";
         if (mItem.skipSilence) title += " (no silence)";
         String fileName = DownloadOptions.fileNameFor(title, mItem.videoId, mItem.isAudioOnly() ? "m4a" : "mp4");
         DownloadStorage.Target target = mStorage.create(fileName, mItem.isAudioOnly());
@@ -452,7 +605,8 @@ final class DownloadJob {
     private void retirePreviousCopies() {
         for (DownloadItem other : mRegistry.items()) {
             if (other != mItem && other.isDone() && other.videoId.equals(mItem.videoId) && other.kind == mItem.kind
-                    && other.skipSilence == mItem.skipSilence) {
+                    && other.skipSilence == mItem.skipSilence
+                    && other.clipStartMs == mItem.clipStartMs && other.clipEndMs == mItem.clipEndMs) {
                 mStorage.delete(other.outputUri);
                 if (other.thumbPath != null) {
                     //noinspection ResultOfMethodCallIgnored

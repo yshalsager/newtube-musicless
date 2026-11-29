@@ -305,6 +305,12 @@
     <string name="mobile_download_audio_only">الصوت فقط</string>
     <string name="mobile_download_audio_no_silence">الصوت فقط، بلا صمت</string>
     <string name="mobile_download_skip_silence_summary">للصوت فقط: ملف أقصر بلا الأجزاء الصامتة</string>
+    <string name="mobile_download_clip">جزء من الفيديو</string>
+    <string name="mobile_download_clip_whole">الفيديو كاملًا</string>
+    <string name="mobile_download_clip_from">من</string>
+    <string name="mobile_download_clip_to">إلى</string>
+    <string name="mobile_download_clip_invalid">أدخل وقتًا ضمن مدة الفيديو، والبداية قبل النهاية</string>
+    <string name="mobile_download_clip_hint">مدة الفيديو %1$s. يبدأ الجزء من أقرب إطار رئيسي، قبل الموعد بثوانٍ قليلة على الأكثر.</string>
     <string name="mobile_download_already">تم تنزيله بالفعل</string>
     <string name="mobile_download_state_queued">في انتظار التنزيل</string>
     <string name="mobile_download_state_downloading">جارٍ التنزيل · %1$d%% · %2$s من %3$s</string>
