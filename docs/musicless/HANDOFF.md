@@ -144,6 +144,10 @@ Known behaviour and limits:
   becomes "latest" and hides the app releases). A new model needs a new tag (e.g.
   `musicless-models-v2`), new hashes in `MusiclessModels`, and the new URL in `MODELS_URL` of the
   release workflow.
+- Runtime: ONNX Runtime (`onnxruntime-android:1.32.0`, ~36 MB arm64 native library). LiteRT
+  (TensorFlow Lite) was tried as a smaller one (4.3 MB) and rejected: on a Galaxy A52s it took
+  ~1910 ms per 512-frame window against ~710 ms, with twice the memory (see
+  [FEASIBILITY.md](FEASIBILITY.md#round-6-runtime-size-litert-rejected)).
 
 ## The fork build
 
@@ -243,14 +247,70 @@ native libraries; without it the APK is ~10 MB larger). A local fork release:
 
 Without a `keystore.properties` the release APKs come out unsigned.
 
+## Porting Musicless to another app
+
+Music removal is an audio sink and an audio processor, so it moves to any player built on
+**Media3** (this fork uses 1.10.x). What each class needs:
+
+| Class | Depends on | In another app |
+|:--|:--|:--|
+| `MusiclessDsp`, `MusiclessModelHolder`, `MusiclessHold`, `MusiclessDownloadGate`, `MusiclessPrefs` | plain Java, ONNX Runtime | copy unchanged |
+| `MusiclessModels` | the app's `BuildConfig` (model URL) | replace the `BuildConfig` field with the app's own |
+| `MusiclessAudioProcessor` | Media3 `BaseAudioProcessor` | copy |
+| `MusiclessAudioSink` | Media3 `ForwardingAudioSink`, `DefaultAudioSink` | copy; wrap a `DefaultAudioSink` built with `setEnableFloatOutput(false)` (PCM16) |
+| `MusiclessFile` | Media3 `AudioProcessingPipeline`, `SilenceSkippingAudioProcessor`, Android `MediaCodec`/`MediaMuxer` | only when the app's downloader can re-encode audio before saving |
+
+Steps for a Media3 app:
+
+1. Add `com.microsoft.onnxruntime:onnxruntime-android` (~35 MB of native libraries), the classes
+   above, and the license files from `assets/musicless/`.
+2. Override its `DefaultRenderersFactory.buildAudioSink` as `Media3PlayerInitializer` does: return
+   `new MusiclessAudioSink(new DefaultAudioSink.Builder(context).setEnableFloatOutput(false).build(),
+   new MusiclessAudioProcessor(context))` when the switch is on. The sink is part of the player, so
+   turning the switch on or off must rebuild the player.
+   On Media3 1.11 and newer, `ForwardingAudioSink.configure(Format, int, int[])` is `final`: move
+   `MusiclessAudioSink.configure` to `configure(AudioSinkConfig)` (format in `config.format`), and
+   in `applyFormat` pass the resampled format on as a new `AudioSinkConfig` that keeps `timeline`
+   and `mediaPeriodId`. The other Media3 classes it uses are the same in 1.10.1 and 1.11.1
+   (compared from the sources jars, not compiled); `StreamMetadata(long)` is only deprecated.
+3. Show a "Preparing voices…" state from `MusiclessHold`, start the model download at launch, and
+   pause while it downloads (`MusiclessDownloadGate`).
+4. Copy the `Musicless*Test` unit tests (processor, DSP, model holder, hold, gate) and run them there.
+
+Apps looked at (November 2026):
+
+- **[WizeStream](https://github.com/wizdom13/WizeStream)** (NewPipe fork, GPL-3.0, Media3 1.11.1,
+  minSdk 23): the best fit. Its `CustomRenderersFactory.buildAudioSink` already builds a
+  `DefaultAudioSink` with its own processors (`AudioDynamicsProcessor`,
+  `VisualizerAudioProcessor`); wrap that sink in `MusiclessAudioSink`, with the 1.11 `configure`
+  change above. Downloads use NewPipe's
+  own downloader (`Mp4FromDashMuxer`, and `Mp3FromAudio`, which decodes with MediaCodec): music
+  removal in downloads would need a new step there, not `DownloadJob`. Its plugins
+  (Settings → Plugins) only add sites, so music removal can't ship as a plugin.
+- **[Grayjay](https://gitlab.futo.org/videostreaming/grayjay)** (Media3 1.9.0, minSdk 28):
+  `StatePlayer.createExoPlayer` builds an anonymous `DefaultRenderersFactory`, so the hook is the
+  same. Its license (FUTO Source First 1.1) forbids commercial use and requires keeping its
+  payment prompt, so a fork must stay non-commercial.
+- **[PipePipe](https://github.com/InfinityLoop1308/PipePipe)** (ExoPlayer 2.18.7, minSdk 24, code
+  in the PipePipeClient submodule): ExoPlayer 2 has the same sink/processor design under
+  `com.google.android.exoplayer2`, but older method names, so the sink and processor have to be
+  adapted, not just copied.
+- **SmartTube's TV app** (ExoPlayer 2.12): only the plain-Java classes carry over unchanged, and
+  TV boxes may be too slow for the model.
+
+Android TV: WizeStream, Grayjay and PipePipe all have TV launcher entries. This fork's phone app
+needs a touchscreen, so it doesn't show on TVs.
+
 ## Ideas not done yet
 
 - A smaller ONNX Runtime (a custom build with only this model's operators) to cut the ~35 MB.
+  Blocked for now: github.com/microsoft/onnxruntime has returned 404 since about 2026-11-17 (the
+  Maven package still downloads), and the reduced build's `.ort` format stores the fp16 weights as
+  fp32, doubling each model (19.7 → 39.4 MB). LiteRT is not the way: see "The models".
 - A gentler start ramp (64, 64, 128, …) if the start stall shows on phones.
 - Measuring battery and per-window time on a range of real phones.
-- Android TV remote buttons (D-pad navigation in the phone UI), and a port to SmartTube's TV app,
-  which uses ExoPlayer 2.12 instead of Media3: only `MusiclessDsp`, `MusiclessModels`,
-  `MusiclessModelHolder` and the prefs carry over unchanged, and TV boxes may be too slow.
+- Android TV remote buttons (D-pad navigation in the phone UI), or a port to a TV-ready app
+  (see [Porting Musicless to another app](#porting-musicless-to-another-app)).
 
 ## Credits
 

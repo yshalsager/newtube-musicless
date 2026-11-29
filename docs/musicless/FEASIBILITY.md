@@ -5,6 +5,27 @@ per-window profiling; distribution/shared sessions/64-frame startup remain as in
 round 4. The user reported good-sounding separation on a real phone; round 5 has
 host-only verification, not fresh Android timing/sync/energy evidence.
 
+## Round 6: runtime size, LiteRT rejected
+
+Goal: cut ONNX Runtime's ~36 MB arm64 native library (2026-11-28).
+
+- **Smaller ORT build: blocked.** github.com/microsoft/onnxruntime has returned 404 since about
+  2026-11-17, so no custom operator-reduced build; the Maven `onnxruntime-android:1.32.0` still
+  downloads. A reduced build would also need the `.ort` format, which stores the fp16 weights as
+  fp32: 19.7 → 39.4 MB per model.
+- **LiteRT 1.4.x interpreter:** 4.3 MB arm64 native library, minSdk 21, 16 KB-aligned. Converted
+  with `onnxsim` (input fixed to [2,1,512,1024]) then `onnx2tf`; the fp16 `.tflite` (19.7 MB)
+  matches ORT at 67.9 dB SI-SDR end to end. Only a static 512-frame model converts: a dynamic one
+  fails at ConvTranspose, since onnx2tf test-runs it with 1 frame, so the 64/128/256 start ramp
+  would need extra fixed-size models.
+- **x86 (2 cores):** 266 ms against ~120 ms per model (2.2x slower); peak RSS +532 MB against
+  +207 MB with the app's ORT settings.
+- **Phone (Galaxy A52s, SM7325, Android 14, 2 threads, both models, one 512-frame window):** ORT
+  ~710 ms, LiteRT ~1910 ms (2.7x slower), XNNPACK delegating all 109 nodes; PSS +270 MB against
+  +540 MB. A temporary instrumented test, removed afterwards.
+- **Verdict:** keep ORT. A ~30 MB smaller APK isn't worth 2.7x the time per window (less
+  headroom on slow phones and with a video open) and twice the memory.
+
 ## Round 5: look-ahead repair and decisive device diagnostics
 
 **Confirmed starvation:** `MusiclessAudioSink.handleBuffer` returned immediately
