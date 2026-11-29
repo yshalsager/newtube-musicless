@@ -46,6 +46,21 @@ public class DownloadOptionsTest {
         assertFalse(options.get(0).isProgressive());
     }
 
+    /** Each AAC bitrate is its own audio row, best first; videos are muxed with the best. */
+    @Test
+    public void offersEveryAacBitrateAsAnAudioRow() {
+        FakeMediaFormat low = FakeMediaFormat.audio("139", 48_000, 2_000_000);
+        List<DownloadOption> options = DownloadOptions.build(Arrays.asList(
+                FakeMediaFormat.video("136", 720, 1_200_000, 60_000_000), low, AAC), null);
+
+        assertEquals(3, options.size());
+        assertSame(AAC, options.get(0).audio);
+        assertSame(AAC, options.get(1).audio);
+        assertTrue(options.get(2).isAudioOnly());
+        assertSame(low, options.get(2).audio);
+        assertEquals("129 kbps", DownloadOptions.kbpsOf(AAC));
+    }
+
     /** A playlist row "Up to 720p": the tallest rung at or below it, else the shortest there is. */
     @Test
     public void playlistPicksTheTallestRungAtOrBelowItsHeight() {
