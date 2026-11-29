@@ -11,10 +11,10 @@ import com.liskovsoft.mediaserviceinterfaces.ContentService;
 import com.liskovsoft.mediaserviceinterfaces.data.MediaGroup;
 import com.liskovsoft.mediaserviceinterfaces.data.MediaItem;
 import com.liskovsoft.mediaserviceinterfaces.data.MediaItemFormatInfo;
-import com.liskovsoft.smartyoutubetv2.common.app.models.data.SimpleMediaItem;
 import com.liskovsoft.smartyoutubetv2.common.app.models.data.Video;
 import com.liskovsoft.smartyoutubetv2.common.app.models.playback.ui.UiOptionItem;
 import com.liskovsoft.smartyoutubetv2.common.app.presenters.AppDialogPresenter;
+import com.liskovsoft.smartyoutubetv2.common.misc.VideoDownloads;
 import com.liskovsoft.smartyoutubetv2.tv.R;
 import com.liskovsoft.youtubeapi.service.YouTubeMediaItemService;
 import com.liskovsoft.youtubeapi.service.YouTubeServiceManager;
@@ -64,7 +64,7 @@ final class PlaylistDownloadPicker {
             try {
                 videos = loadVideos(playlist);
             } catch (RuntimeException e) {
-                Log.w(TAG, "playlist not loaded: " + e);
+                Log.w(TAG, "playlist not loaded: " + VideoDownloads.playlistIdOf(playlist), e);
                 videos = null;
             }
             List<Video> loaded = videos;
@@ -81,13 +81,21 @@ final class PlaylistDownloadPicker {
         }, "newtube-playlist").start();
     }
 
-    /** Every finished video of the playlist, page by page, as its screen loads it. */
+    /**
+     * Every finished video of the playlist, page by page: the playlist's browse page ("VL" + id),
+     * the one a playlist card opens, whatever the card itself carries.
+     */
     private static List<Video> loadVideos(Video playlist) {
         ContentService content = YouTubeServiceManager.instance().getContentService();
-        MediaItem item = playlist.mediaItem != null ? playlist.mediaItem : SimpleMediaItem.from(playlist);
-        MediaGroup group = playlist.mediaItem == null && playlist.hasReloadPageKey()
-                ? content.getGroupObserve(playlist.getReloadPageKey()).blockingFirst(null)
-                : content.getGroupObserve(item).blockingFirst(null);
+        List<MediaGroup> rows = content.getChannelObserve("VL" + VideoDownloads.playlistIdOf(playlist))
+                .blockingFirst(null);
+        MediaGroup group = null;
+        for (MediaGroup row : rows != null ? rows : new ArrayList<MediaGroup>()) {
+            if (row != null && row.getMediaItems() != null && !row.getMediaItems().isEmpty()) {
+                group = row;
+                break;
+            }
+        }
         List<Video> videos = new ArrayList<>();
         Set<String> seen = new HashSet<>();
         while (group != null && videos.size() < MAX_VIDEOS) {

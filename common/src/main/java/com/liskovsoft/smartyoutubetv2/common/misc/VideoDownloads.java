@@ -60,7 +60,19 @@ public final class VideoDownloads {
 
     /** A card for a whole playlist (Playlists, search, a channel's playlists). */
     public static boolean canDownloadPlaylist(@Nullable Video video) {
-        return isAvailable() && video != null && !video.hasVideo() && video.isPlaylistCard();
+        return isAvailable() && video != null && video.isPlaylistCard() && playlistIdOf(video) != null;
+    }
+
+    /**
+     * The card's playlist: its playlistId (a card that also names its first video has both), or a
+     * search lockup's browse id, "VL" + the playlist id.
+     */
+    @Nullable
+    public static String playlistIdOf(Video video) {
+        if (video.playlistId != null) {
+            return video.playlistId;
+        }
+        return video.channelId != null && video.channelId.startsWith("VL") ? video.channelId.substring(2) : null;
     }
 
     public static void requestPlaylist(Context context, @Nullable Video playlist) {
