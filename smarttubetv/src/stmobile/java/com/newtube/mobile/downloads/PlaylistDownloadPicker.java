@@ -88,7 +88,7 @@ final class PlaylistDownloadPicker {
     private static List<Video> loadVideos(Video playlist) {
         ContentService content = YouTubeServiceManager.instance().getContentService();
         List<MediaGroup> rows = content.getChannelObserve("VL" + VideoDownloads.playlistIdOf(playlist))
-                .blockingFirst(null);
+                .firstElement().blockingGet();
         MediaGroup group = null;
         for (MediaGroup row : rows != null ? rows : new ArrayList<MediaGroup>()) {
             if (row != null && row.getMediaItems() != null && !row.getMediaItems().isEmpty()) {
@@ -113,7 +113,7 @@ final class PlaylistDownloadPicker {
             if (group.getNextPageKey() == null) {
                 break;
             }
-            group = content.continueGroupObserve(group).blockingFirst(null);
+            group = content.continueGroupObserve(group).firstElement().blockingGet();
         }
         return videos;
     }
@@ -161,7 +161,7 @@ final class PlaylistDownloadPicker {
             for (Video video : videos) {
                 MediaItemFormatInfo info;
                 try {
-                    info = YouTubeMediaItemService.instance().getFormatInfoObserve(video.videoId).blockingFirst(null);
+                    info = YouTubeMediaItemService.instance().getFormatInfoObserve(video.videoId).firstElement().blockingGet();
                 } catch (RuntimeException e) {
                     Log.w(TAG, "no size for " + video.videoId + ": " + e);
                     continue;
