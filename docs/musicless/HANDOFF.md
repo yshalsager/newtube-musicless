@@ -64,6 +64,18 @@ Where it plugs into the app:
   `DownloadItem.skipSilence` (persisted). The file is named "… (no silence)", and it is a separate
   copy: `findDone`/`retirePreviousCopies` match on `skipSilence`, so it doesn't replace (or count as)
   the normal audio download. Progress reads "Skipping silence" when no music is removed.
+- Part of a video: the sheet's "Part of the video" row asks From/To (`ClipTime`; From starts at the
+  player's position) and sets `DownloadItem.clipStartMs/clipEndMs` (persisted). YouTube's DASH
+  parts are ftyp, moov, one `sidx`, then chunks that each start on a keyframe, so `DownloadJob`
+  fetches the index (`MediaFormat.getIndex()`), and `DashIndex.run` picks the chunks from the one
+  holding From to the one holding To; the part file is the header plus those chunks, fetched with
+  a byte offset. The sheet shows that real size (`DownloadPicker.measureClip`). Without a usable
+  index (itag 18, OTF, no `sidx`) it fetches the whole parts. Either way `DownloadJob.cut` trims
+  with `MusiclessFile.Source.window`: Android's extractor ignores `tfdt`, so each part restarts at
+  0 and the run's start time (its origin) maps it back. The clip starts on the keyframe at or
+  before From (`MediaMuxHelper.keyframeAtOrBefore`), the audio from the same moment, and music
+  removal and skip silence then process only the clip. Files are named "… (12.30–18.00)" and are
+  separate copies (`findDone` skips clips).
 
 ### Phone files
 
@@ -88,6 +100,9 @@ Code: `smarttubetv/src/stmobile/java/com/newtube/mobile/localmedia/`.
   trusts the bundled `res/raw/isrg_root_x1.pem` for `githubusercontent.com` (the model and update
   downloads).
 - Its `MediaMuxer.release()` re-throws a failed `stop()`; `MusiclessFile` keeps the original error.
+- It can't seek in a fragmented part (it lands on the first sample), so clip code walks forward to
+  the keyframe. Its `MediaMuxer` refuses video with B-frames ("do not support out of order
+  frames"), so video downloads of such streams fail there; `ClipCutTest` uses a video without them.
 - Test it on the `x86` APK: the emulator's Android 7 image installs the universal one slowly.
 
 Known behaviour and limits:
