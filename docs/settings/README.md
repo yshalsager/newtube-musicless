@@ -35,6 +35,7 @@ Settings
                                 Clear search history
   Video and audio
     Playback                    When a video ends · When you leave the app · speed · sleep timer ·
+                                Remove music · Cover people (who · style · indecent scenes) ·
                                 audio focus · Resume · Under the video
     Video quality               Default quality (Auto or a cap: 2160p…360p) · loudness · volume
     Captions                    Style · Size · Distance from the bottom · per channel · Android's settings

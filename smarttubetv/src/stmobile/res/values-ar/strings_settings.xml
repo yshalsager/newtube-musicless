@@ -190,6 +190,10 @@
     <string name="mobile_player_cover_style_outline">حدود الجسم</string>
     <string name="mobile_player_cover_style_frame">الصورة كاملة</string>
     <string name="mobile_player_cover_nsfw">تغطية المشاهد غير اللائقة</string>
+    <string name="mobile_settings_cover_downloading">جارٍ تنزيل نماذج التغطية… %1$d%%</string>
+    <string name="mobile_settings_cover_retry">إعادة محاولة تنزيل نماذج التغطية</string>
+    <string name="mobile_settings_cover_nsfw_summary">يُغطّي الصورة كاملة حول المشاهد التي يرصدها الكاشف</string>
+    <string name="mobile_settings_cover_summary">«تغطية الأشخاص» تُموّه الأشخاص في الفيديوهات والصور، ويُكتشَفون على هاتفك دون إرسال أي شيء. وعند تفعيلها أول مرة تُنزّل نماذج بحجم 16 ميغابايت. ميزة تجريبية: تستهلك مزيدًا من البطارية، ويبقى ما لم يُفحَص بعد من الفيديو مغطّى بالكامل، ومن لا يتأكد منه التطبيق يُغطّى</string>
     <string name="mobile_settings_remove_music_summary">يشغّل الأصوات البشرية فقط بعد فصلها على هذا الجهاز. ميزة تجريبية: تستهلك مزيدًا من البطارية والذاكرة، وينتظر الفيديو حتى تجهز الأصوات</string>
     <string name="mobile_settings_audio_focus_summary">يتوقف مؤقتًا عند المكالمات وصوت التطبيقات الأخرى. يُطبَّق على الفيديو التالي الذي تفتحه</string>
     <string name="mobile_settings_resume">الاستئناف</string>

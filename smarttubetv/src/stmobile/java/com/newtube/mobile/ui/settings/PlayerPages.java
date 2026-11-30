@@ -150,6 +150,35 @@ final class PlayerPages {
                     page -> com.newtube.mobile.player.MusiclessModels.get(context).start()));
         }
 
+        // Cover people: the same three choices as the player's gear menu.
+        rows.add(SettingsRow.<Integer>choice(context.getString(R.string.mobile_player_cover_faces))
+                .option(context, R.string.mobile_menu_off, com.newtube.mobile.modesty.ModestyFilter.OFF)
+                .option(context, R.string.mobile_player_cover_everyone, com.newtube.mobile.modesty.FaceTimeline.EVERYONE)
+                .option(context, R.string.mobile_player_cover_women, com.newtube.mobile.modesty.FaceTimeline.WOMEN)
+                .option(context, R.string.mobile_player_cover_men, com.newtube.mobile.modesty.FaceTimeline.MEN)
+                .bind(() -> com.newtube.mobile.modesty.ModestyFilter.who(context),
+                        who -> com.newtube.mobile.modesty.ModestyFilter.setWho(context, who)));
+        rows.add(SettingsRow.<Integer>choice(context.getString(R.string.mobile_player_cover_style))
+                .option(context, R.string.mobile_player_cover_style_face, com.newtube.mobile.modesty.FaceTimeline.FACE)
+                .option(context, R.string.mobile_player_cover_style_body, com.newtube.mobile.modesty.FaceTimeline.BODY)
+                .option(context, R.string.mobile_player_cover_style_outline, com.newtube.mobile.modesty.FaceTimeline.OUTLINE)
+                .option(context, R.string.mobile_player_cover_style_frame, com.newtube.mobile.modesty.FaceTimeline.FRAME)
+                .bind(() -> com.newtube.mobile.modesty.ModestyFilter.style(context),
+                        style -> com.newtube.mobile.modesty.ModestyFilter.setStyle(context, style)));
+        rows.add(SettingsRow.toggle(context.getString(R.string.mobile_player_cover_nsfw),
+                context.getString(R.string.mobile_settings_cover_nsfw_summary),
+                () -> com.newtube.mobile.modesty.ModestyFilter.nsfw(context),
+                on -> com.newtube.mobile.modesty.ModestyFilter.setNsfw(context, on)));
+        com.newtube.mobile.player.MusiclessModels coverModels = com.newtube.mobile.modesty.ModestyFilter.models(context);
+        if (coverModels.status == com.newtube.mobile.player.MusiclessModels.Status.DOWNLOADING) {
+            rows.add(SettingsRow.note(context.getString(R.string.mobile_settings_cover_downloading, coverModels.progress)));
+        } else if (coverModels.status == com.newtube.mobile.player.MusiclessModels.Status.FAILED) {
+            rows.add(SettingsRow.note(coverModels.error));
+            rows.add(SettingsRow.action(context.getString(R.string.mobile_settings_cover_retry), null,
+                    page -> coverModels.start()));
+        }
+        rows.add(SettingsRow.note(context.getString(R.string.mobile_settings_cover_summary)));
+
         rows.add(SettingsRow.header(context.getString(R.string.mobile_settings_resume)));
         rows.add(SettingsRow.toggle(context.getString(R.string.mobile_settings_resume_short),
                 context.getString(R.string.mobile_settings_resume_short_summary),
