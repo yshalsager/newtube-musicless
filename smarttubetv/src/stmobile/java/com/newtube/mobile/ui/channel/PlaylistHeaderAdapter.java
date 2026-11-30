@@ -133,8 +133,8 @@ class PlaylistHeaderAdapter extends RecyclerView.Adapter<PlaylistHeaderAdapter.H
             mShuffle.setEnabled(actionsEnabled);
 
             String coverUrl = playlist.getCardImageUrl();
-            Glide.with(itemView.getContext().getApplicationContext()).load(coverUrl).centerCrop().into(mCover);
-            Glide.with(itemView.getContext().getApplicationContext()).load(coverUrl).centerCrop().into(mBackdrop);
+            Glide.with(itemView.getContext().getApplicationContext()).load(coverUrl).signature(com.newtube.mobile.modesty.Thumbnails.signature(itemView.getContext())).centerCrop().into(mCover);
+            Glide.with(itemView.getContext().getApplicationContext()).load(coverUrl).signature(com.newtube.mobile.modesty.Thumbnails.signature(itemView.getContext())).centerCrop().into(mBackdrop);
         }
 
         private CharSequence joinMeta(CharSequence first, CharSequence second) {

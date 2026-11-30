@@ -175,6 +175,7 @@ public final class ModestyFilter {
 
     private static void settingsChanged(Context context) {
         if (isOn(context)) models(context).start();
+        Thumbnails.settingsChanged(context);
     }
 
     private static SharedPreferences prefs(Context context) {

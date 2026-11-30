@@ -133,6 +133,7 @@ final class ChaptersSheet {
                 // with Glide's two source threads the sheet's frames waited seconds behind them.
                 Glide.with(context)
                         .load(chapter.cardImageUrl)
+                        .signature(com.newtube.mobile.modesty.Thumbnails.signature(context))
                         .diskCacheStrategy(DiskCacheStrategy.ALL)
                         .format(DecodeFormat.PREFER_RGB_565)
                         .priority(Priority.IMMEDIATE)

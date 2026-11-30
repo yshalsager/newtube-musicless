@@ -596,6 +596,7 @@ public class MobilePlaybackService extends Service {
         Glide.with(getApplicationContext())
                 .asBitmap()
                 .load(url)
+                .signature(com.newtube.mobile.modesty.Thumbnails.signature(getApplicationContext()))
                 .override(ART_SIZE_PX, ART_SIZE_PX)
                 .into(mArtTarget);
 

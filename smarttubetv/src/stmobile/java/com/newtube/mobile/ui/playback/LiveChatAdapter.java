@@ -104,6 +104,7 @@ public class LiveChatAdapter extends RecyclerView.Adapter<LiveChatAdapter.VH> {
             } else {
                 Glide.with(context)
                         .load(photo)
+                        .signature(com.newtube.mobile.modesty.Thumbnails.signature(context))
                         .circleCrop()
                         .placeholder(R.drawable.ic_watch_channel_placeholder)
                         .error(R.drawable.ic_watch_channel_placeholder)

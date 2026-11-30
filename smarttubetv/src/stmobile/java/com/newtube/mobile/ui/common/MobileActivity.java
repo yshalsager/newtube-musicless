@@ -43,6 +43,8 @@ import com.newtube.mobile.ui.playback.MiniPlayerBridge;
  * MobilePlaybackFragment/Search land.
  */
 public abstract class MobileActivity extends MotherActivity {
+    private com.bumptech.glide.load.Key mCoverKey;
+    private final com.newtube.mobile.player.MusiclessModels.Listener mCoverModelsListener = this::checkCoverChanged;
 
     /**
      * NEWTUBE(theme): the look (night bits + pure black, {@link ThemeMode#desiredLook}) this
@@ -75,6 +77,20 @@ public abstract class MobileActivity extends MotherActivity {
         MobileSnackbar.install(getApplication()); // NEWTUBE(snackbar): tracks the screen in front
         mThemedLook = ThemeMode.currentLook(this);
         ThemeMode.register(this);
+        mCoverKey = com.newtube.mobile.modesty.Thumbnails.signature(this);
+    }
+
+    /** Cover settings changed since this screen drew its pictures: show them again under the new ones. */
+    protected void checkCoverChanged() {
+        com.bumptech.glide.load.Key key = com.newtube.mobile.modesty.Thumbnails.signature(this);
+        if (key.equals(mCoverKey)) return;
+        mCoverKey = key;
+        onCoverChanged();
+    }
+
+    /** Pictures on screen were decoded under other Cover settings. */
+    protected void onCoverChanged() {
+        recreate();
     }
 
     @Override
@@ -290,6 +306,8 @@ public abstract class MobileActivity extends MotherActivity {
     @Override
     protected void onResume() {
         super.onResume();
+        checkCoverChanged();
+        com.newtube.mobile.modesty.ModestyFilter.models(this).addListener(mCoverModelsListener);
 
         // Mandatory: keeps the ViewManager back-stack/parent lookup correct.
         if (isBackStackScreen()) {
@@ -310,6 +328,7 @@ public abstract class MobileActivity extends MotherActivity {
     @Override
     protected void onPause() {
         mResumed = false;
+        com.newtube.mobile.modesty.ModestyFilter.models(this).removeListener(mCoverModelsListener);
         super.onPause();
 
         ViewManager.unsetForegroundActivity(this);

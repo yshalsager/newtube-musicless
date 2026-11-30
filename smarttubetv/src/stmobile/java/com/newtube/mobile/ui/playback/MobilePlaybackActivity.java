@@ -286,6 +286,8 @@ public class MobilePlaybackActivity extends MobileActivity
     private View mWatchCommentsEntry;
     private TextView mWatchCommentsCount;
     private CommentsPanel mCommentsPanel;
+    /** The channel avatar's URL, to load it again when Cover settings change. */
+    @Nullable private String mChannelIconUrl;
     /** NEWTUBE(comments-panel): best effort, a little after the video starts, so the panel opens full. */
     private static final long COMMENTS_PREFETCH_DELAY_MS = 2_000;
     private final Runnable mPrefetchComments = this::prefetchComments;
@@ -4080,6 +4082,7 @@ public class MobilePlaybackActivity extends MobileActivity
                 stateLabel(coverNsfw), false, () -> {
                     com.newtube.mobile.modesty.ModestyFilter.setNsfw(this, !coverNsfw);
                     restartEngine();
+                    checkCoverChanged();
                 });
         // Audio track, like YouTube: only on videos that ship more than one language (dubs).
         List<AudioTrackChoices.Choice> audioChoices = audioTrackChoices();
@@ -5161,6 +5164,7 @@ public class MobilePlaybackActivity extends MobileActivity
                     R.dimen.mobile_watch_related_thumb_width));
             Glide.with(getApplicationContext())
                     .load(thumb)
+                    .signature(com.newtube.mobile.modesty.Thumbnails.signature(getApplicationContext()))
                     .onlyRetrieveFromCache(true)
                     .diskCacheStrategy(DiskCacheStrategy.ALL)
                     .format(DecodeFormat.PREFER_RGB_565)
@@ -5169,6 +5173,7 @@ public class MobilePlaybackActivity extends MobileActivity
                     .placeholder(seed) // Glide would otherwise clear the seed while it loads
                     .error(Glide.with(getApplicationContext())
                             .load(narrow)
+                            .signature(com.newtube.mobile.modesty.Thumbnails.signature(getApplicationContext()))
                             .onlyRetrieveFromCache(true)
                             .diskCacheStrategy(DiskCacheStrategy.ALL)
                             .format(DecodeFormat.PREFER_RGB_565)
@@ -6803,6 +6808,7 @@ public class MobilePlaybackActivity extends MobileActivity
     @Override
     public void setChannelIcon(String iconUrl) {
         runOnUiThread(() -> {
+            mChannelIconUrl = iconUrl;
             if (mWatchAvatar == null) {
                 return;
             }
@@ -6811,6 +6817,7 @@ public class MobilePlaybackActivity extends MobileActivity
             } else {
                 Glide.with(this)
                         .load(iconUrl)
+                        .signature(com.newtube.mobile.modesty.Thumbnails.signature(this))
                         .circleCrop()
                         .placeholder(R.drawable.ic_watch_channel_placeholder)
                         .error(R.drawable.ic_watch_channel_placeholder)
@@ -7418,6 +7425,7 @@ public class MobilePlaybackActivity extends MobileActivity
                 if (who != current) {
                     com.newtube.mobile.modesty.ModestyFilter.setWho(this, who);
                     restartEngine();
+                    checkCoverChanged();
                 }
             });
         }
@@ -7447,11 +7455,21 @@ public class MobilePlaybackActivity extends MobileActivity
                 if (picked != current) {
                     com.newtube.mobile.modesty.ModestyFilter.setStyle(this, picked);
                     restartEngine();
+                    checkCoverChanged();
                 }
             });
         }
 
         showPlayerSheet(dialog);
+    }
+
+    @Override
+    protected void onCoverChanged() {
+        // the player stays: its pictures load again under the new settings (the video restarts with the engine)
+        if (mRelatedAdapter != null) mRelatedAdapter.notifyDataSetChanged();
+        if (mCommentsPanel != null) mCommentsPanel.redrawPictures();
+        if (mChannelIconUrl != null) setChannelIcon(mChannelIconUrl);
+        if (mVideoStill != null) Glide.with(getApplicationContext()).clear(mVideoStill); // only a loading still
     }
 
     private String coverFacesLabel(int who) {

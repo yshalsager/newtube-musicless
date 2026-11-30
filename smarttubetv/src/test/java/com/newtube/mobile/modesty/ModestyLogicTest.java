@@ -232,6 +232,19 @@ public class ModestyLogicTest {
     }
 
     @Test
+    public void picturesPixelateOnlyWhatIsCovered() {
+        int w = 48, h = 4; // blocks of 48 / 24 = 2 px
+        int[] pixels = new int[w * h];
+        for (int i = 0; i < pixels.length; i++) pixels[i] = i;
+        Thumbnails.pixelate(pixels, w, h, new float[] {0f, 0f, 0.5f, 1f}, null, 0, 0);
+        assertEquals(1 * w + 1, pixels[0]); // covered: its 2x2 block's centre
+        assertEquals(1 * w + 1, pixels[w]);
+        assertEquals(30, pixels[30]); // right half: untouched
+        Thumbnails.pixelate(pixels, w, h, FaceTimeline.ALL, null, 0, 0); // blocks of 4 px
+        assertEquals(pixels[2 * w + 2], pixels[3 * w + 3]);
+    }
+
+    @Test
     public void letterboxFillsTopLeftInEitherOrderAndClearsOnResize() {
         Frame wide = frame(2, 1, 0x102030), tall = frame(1, 2, 0x102030);
         java.nio.FloatBuffer input = java.nio.FloatBuffer.allocate(3 * 4 * 4);

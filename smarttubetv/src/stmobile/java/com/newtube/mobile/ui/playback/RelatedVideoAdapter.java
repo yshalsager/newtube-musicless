@@ -247,6 +247,7 @@ public class RelatedVideoAdapter extends ListAdapter<Video, RelatedVideoAdapter.
             // fallback request when its URL can actually differ from the primary (never at default quality).
             com.bumptech.glide.RequestBuilder<android.graphics.drawable.Drawable> request = Glide.with(context)
                     .load(thumbnailUrl)
+                    .signature(com.newtube.mobile.modesty.Thumbnails.signature(context))
                     .diskCacheStrategy(DiskCacheStrategy.ALL)
                     .format(DecodeFormat.PREFER_RGB_565)
                     .centerCrop()
@@ -257,6 +258,7 @@ public class RelatedVideoAdapter extends ListAdapter<Video, RelatedVideoAdapter.
             if (fallbackUrl != null && !fallbackUrl.equals(thumbnailUrl)) {
                 request = request.error(Glide.with(context)
                         .load(fallbackUrl)
+                        .signature(com.newtube.mobile.modesty.Thumbnails.signature(context))
                         .format(DecodeFormat.PREFER_RGB_565)
                         .centerCrop());
             }

@@ -1935,6 +1935,7 @@ public class MobileBrowseActivity extends MobileActivity
             if (avatarUrl != null && !avatarUrl.isEmpty()) {
                 com.bumptech.glide.Glide.with(this)
                         .load(avatarUrl)
+                        .signature(com.newtube.mobile.modesty.Thumbnails.signature(this))
                         .circleCrop()
                         .placeholder(R.drawable.ic_mobile_account)
                         .into(mYouAvatar);
