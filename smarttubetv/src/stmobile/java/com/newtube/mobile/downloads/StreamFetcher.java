@@ -31,7 +31,7 @@ import okhttp3.ResponseBody;
  * the InnerTube interceptors (authorization, visitor headers) that googlevideo answers with
  * 403, plus a 45 s call timeout that would cut a large chunk on a slow link.
  */
-final class StreamFetcher {
+public final class StreamFetcher {
     private static final String TAG = StreamFetcher.class.getSimpleName();
     static final long CHUNK_BYTES = 10L * 1024 * 1024;
     private static final int MAX_ATTEMPTS = 8;
@@ -57,7 +57,7 @@ final class StreamFetcher {
     private final OkHttpClient mClient;
     private final String mUserAgent;
 
-    StreamFetcher(String userAgent) {
+    public StreamFetcher(String userAgent) {
         mClient = MediaHttpClient.create(OkHttpManager.instance().getClient());
         mUserAgent = userAgent;
     }
@@ -186,7 +186,7 @@ final class StreamFetcher {
     }
 
     /** Bytes [start, end] of a stream in one ranged GET (a part's header and chunk index). */
-    byte[] fetchBytes(String url, long start, long end) throws IOException {
+    public byte[] fetchBytes(String url, long start, long end) throws IOException {
         Request request = new Request.Builder().url(url).header("User-Agent", mUserAgent)
                 .header("Range", "bytes=" + start + "-" + end).build();
         try (Response response = mClient.newCall(request).execute()) {

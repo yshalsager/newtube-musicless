@@ -178,7 +178,7 @@ public final class DownloadOptions {
         return result;
     }
 
-    static boolean isAvcVideo(MediaFormat format) {
+    public static boolean isAvcVideo(MediaFormat format) {
         return format.getUrl() != null && mimeStartsWith(format, "video/mp4")
                 && mimeContains(format, "avc1");
     }
