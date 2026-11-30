@@ -54,6 +54,9 @@ Where it plugs into the app:
   `MusiclessPrefs`; the gear menu row "Skip silence" calls `setSkipSilence` (no engine restart). Media3
   skips silence inside `DefaultAudioSink`, i.e. after music removal, so music-only parts are skipped
   too. It only works for PCM16 output without tunnelling, which the Musicless sink always uses.
+  It stays off on live streams (`Media3PlayerController.applySkipSilence`, re-checked on every
+  timeline change): skipping runs into the live edge, and with music removal each music-only
+  stretch is silence, so every window then waits for audio not yet broadcast.
 - Downloads: `DownloadJob` runs `MusiclessFile` when the switch is on and marks the item
   `voicesOnly`. Playing such a file, `Media3PlayerController.openUrlList` sets
   `MusiclessAudioSink.voicesOnlySource`, and the processor passes the audio through without the model;
@@ -130,7 +133,10 @@ Known behaviour and limits:
   tag `Musicless` prints `Window pipeline ms=… frames=…` per window.
 - One short stall (≈0.5 s on the emulator) can happen right after start if input arrives slower
   than ~4× real time; marked with a `shortcut:` comment in `MusiclessAudioProcessor`.
-- Live streams are untested.
+- Live streams: tested on a public live HLS/DASH stream (one instrumented run, no errors). Expect
+  one "Preparing voices…" in the first ~20 s when the player starts close to the live edge (it
+  needs up to 12 s of audio ahead for a full window); after that it plays steadily, a few seconds
+  further behind live. Skip silence is off for live (above).
 
 ### The models
 
