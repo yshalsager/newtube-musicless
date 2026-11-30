@@ -10,7 +10,9 @@ For the prototype's history (rounds 1–5, measurements, dead ends) see [FEASIBI
   fork of [aleixrodriala/newtube](https://github.com/aleixrodriala/newtube). The work lives on the
   branch `musicless` (the default); `main` is NewTube's.
 - **What it adds:** on-device music removal ("Musicless"), for YouTube, downloads and the phone's
-  own files ("Save without music" copies), skip silence, subtitle files, a separate app identity,
+  own files ("Save without music" copies), skip silence, subtitle files, "Cover people" (pixelating
+  people and indecent scenes in videos and pictures; see [docs/modesty/README.md](../modesty/README.md)),
+  a separate app identity,
   defaults for a Muslim audience, a full Arabic translation, an Arabic landing page, and its own
   release/update/announce pipeline.
 - **What it doesn't change:** everything else is NewTube (phone UI, player, downloads) on top of
@@ -34,7 +36,7 @@ ExoPlayer audio decoder
 | Class | Job |
 |:--|:--|
 | `MusiclessPrefs` | SharedPreferences `newtube_musicless`: `remove_music` (off in NewTube, on by default in the fork build) and `skip_silence` (off by default). |
-| `MusiclessModels` | Downloads `vocals.onnx.gz` and `accompaniment.onnx.gz` from the `musicless-models-v1` release, checks SHA-256, keeps them in `noBackupFilesDir/musicless/`. Started at app launch when the switch is on. |
+| `MusiclessModels` | Downloads `vocals.onnx.gz` and `accompaniment.onnx.gz` from the `musicless-models-v1` release, checks SHA-256, keeps them in `noBackupFilesDir/musicless/`. Started at app launch when the switch is on. A second instance (`ModestyFilter.models`, label "Cover models") downloads Cover people's four models from the same release into `noBackupFilesDir/modesty/`. |
 | `MusiclessModelHolder` | Loads both ONNX sessions on one process-wide thread; all inference and disposal run there. |
 | `MusiclessAudioProcessor` | Collects 44.1 kHz stereo PCM into windows and hands them to the worker. Windows ramp 64 → 128 → 256 → 512 frames (1.5 s → 12 s, 1024-sample hop, 2048-sample overlap), so the first audio is ready quickly; it resets on seek. At most two windows are queued ahead. |
 | `MusiclessDsp` | Spleeter's STFT/ISTFT and the voice mask `v / (v + 2a)`, ported from ieasybooks/musicless. The processor's worker keeps only the full-size (512-frame) one between windows; the small ramp sizes are built per use (~22 MB saved). |
@@ -149,7 +151,8 @@ Known behaviour and limits:
 - They're hosted as assets of the **pre-release** `musicless-models-v1` (pre-release so it never
   becomes "latest" and hides the app releases). A new model needs a new tag (e.g.
   `musicless-models-v2`), new hashes in `MusiclessModels`, and the new URL in `MODELS_URL` of the
-  release workflow.
+  release workflow. A new tag must also carry Cover people's four `.onnx.gz` files, which live
+  there too (hashes in `ModestyFilter.HASHES`; `SHA256SUMS` lists all six).
 - Runtime: ONNX Runtime (`onnxruntime-android:1.32.0`, ~36 MB arm64 native library). LiteRT
   (TensorFlow Lite) was tried as a smaller one (4.3 MB) and rejected: on a Galaxy A52s it took
   ~1910 ms per 512-frame window against ~710 ms, with twice the memory (see
@@ -165,7 +168,7 @@ NewTube (and its F-Droid twin stays byte-identical):
 | `-PforkAppId=io.github.yshalsager.newtube.musicless` | App id, name "NewTube Musicless", emerald icon (`smarttubetv/src/musicless/res`, release only), `BuildConfig.MUSICLESS_FORK` in the app and `common` |
 | `-PforkBuild=N` | `versionCode = upstream code × 100 + N`, `versionName = <upstream>-musicless.N` |
 | `-PforkUpdateUrl=…/releases/latest/download/musicless.json` | The in-app updater's feed; without it the fork build has no updater |
-| `-PmusiclessModelBaseUrl=…/releases/download/musicless-models-v1` | Where the models are downloaded from |
+| `-PmusiclessModelBaseUrl=…/releases/download/musicless-models-v1` | Where the voice and Cover people models are downloaded from; without it a release build can't download them (music removal fails, Cover keeps everything covered) |
 
 Debug builds (`assembleStmobileDebug`) always have `MUSICLESS_FORK` on and the fork's model URL, so
 they start like a release; they keep NewTube's app id and updater.
@@ -204,7 +207,11 @@ git push <fork remote> v1.17.1-musicless.2
    Arabic (release notes and the app's `changelog_ar`), the rest English.
 5. You check the draft APK on a phone, then **publish it as a normal release** (the updater reads
    `releases/latest`). Or publish it as a **pre-release** first for testers (the updater ignores
-   it), then switch it to a normal "latest" release.
+   it), then switch it to a normal "latest" release:
+   `gh release edit <tag> --draft=false --prerelease`, later `gh release edit <tag> --prerelease=false --latest`.
+   A tag can point at a feature branch's commit (the environment checks the tag name, not the
+   branch), so a pre-release can be tested before the branch is merged into `musicless`
+   (`v1.17.1-musicless.11` was Cover people from `modesty-filter-proto`).
 6. The release becoming a normal release (`release: released`, a direct publish or a promoted
    pre-release) runs the `announce` job: `tools/musicless_telegram.py` posts the Arabic notes and
    download links to the Telegram channel. It uses the `telegram` environment: secret
@@ -228,7 +235,10 @@ In the fork's Actions settings, NewTube's `discord`, `virustotal_scan`, `update-
 
 1. Fetch NewTube's new release tag and merge (or rebase) it into `musicless`.
    Conflicts are most likely in `MobilePlaybackActivity`, `Media3PlayerInitializer`,
-   `MobileMainApplication`, `smarttubetv/build.gradle` and the `values-ar` files.
+   `Media3PlayerController`, `MobileActivity`, `MobileMainApplication`, `smarttubetv/build.gradle`
+   and the `values-ar` files. Any new Glide image load NewTube adds needs
+   `.signature(Thumbnails.signature(context))`, or Cover people can show a cached uncovered picture
+   (`git grep -n "Glide.with" smarttubetv/src/stmobile` and check each).
 2. Restart the fork build number at 1: `v1.17.2-musicless.1` → versionCode `1170201`, which is
    above every `1.17.1-musicless.N`, so updates keep working.
 3. New phone strings arrive in English only: translate the missing Arabic ones (compare
@@ -261,7 +271,7 @@ Music removal is an audio sink and an audio processor, so it moves to any player
 | Class | Depends on | In another app |
 |:--|:--|:--|
 | `MusiclessDsp`, `MusiclessModelHolder`, `MusiclessHold`, `MusiclessDownloadGate`, `MusiclessPrefs` | plain Java, ONNX Runtime | copy unchanged |
-| `MusiclessModels` | the app's `BuildConfig` (model URL) | replace the `BuildConfig` field with the app's own |
+| `MusiclessModels` | the app's `BuildConfig` (model URL) | replace the `BuildConfig` field with the app's own; the 4-argument constructor keeps the voice model's messages |
 | `MusiclessAudioProcessor` | Media3 `BaseAudioProcessor` | copy |
 | `MusiclessAudioSink` | Media3 `ForwardingAudioSink`, `DefaultAudioSink` | copy; wrap a `DefaultAudioSink` built with `setEnableFloatOutput(false)` (PCM16) |
 | `MusiclessFile` | Media3 `AudioProcessingPipeline`, `SilenceSkippingAudioProcessor`, Android `MediaCodec`/`MediaMuxer` | only when the app's downloader can re-encode audio before saving |
@@ -330,7 +340,10 @@ needs a touchscreen, so it doesn't show on TVs.
 - **[sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx)** by k2-fsa: the ONNX export of Spleeter.
 - **[ONNX Runtime](https://github.com/microsoft/onnxruntime)** by Microsoft, MIT: inference on the
   phone.
+- Cover people: **[Naqi](https://github.com/haithamassoli/NaqiHalalVideoFilter)** (the idea and model
+  choices), YuNet (MIT), InsightFace genderage (non-commercial research use), YOLO11n-seg
+  (Ultralytics, AGPL-3.0) and GantMan's nsfw_model (MIT).
 
 License texts shipped in the app: `smarttubetv/src/stmobile/assets/musicless/`
 (`LICENSE-Musicless`, `LICENSE-Spleeter`, `LICENSE-ONNXRuntime`, `ThirdPartyNotices-ONNXRuntime.txt`,
-`NOTICE.txt`).
+`NOTICE.txt`) and `smarttubetv/src/stmobile/assets/modesty/` (one `LICENSE-*` per Cover people model).
