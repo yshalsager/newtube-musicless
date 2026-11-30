@@ -44,6 +44,10 @@ and keeps the voices. Made for Muslims who avoid music, with an Arabic interface
   removal on, music-only parts (an intro, a jingle) are silent too, so they're skipped. Audio
   downloads can skip it too: a "Skip silence" switch in the download sheet, or "Save without music
   and silence" for an audio file from your phone, saves a shorter file without the silent parts.
+- **Cover people (experimental, off by default).** Pixelates people in videos, thumbnails and
+  avatars: everyone, only women or only men, as a face, a body box, a body outline or the whole
+  frame. "Cover indecent scenes" covers the whole picture around scenes a detector flags. In
+  Settings and the player's menu. See [Cover people](#cover-people) for how and its limits.
 - **Subtitle files** (SRT, VTT, ASS, TTML) for downloads and phone files; old Arabic subtitles are
   read with the right encoding.
 - **Defaults for a Muslim audience** on a fresh install: Arabic interface, no Home feed (YouTube's
@@ -91,6 +95,29 @@ Limits worth knowing:
 The developer-side details (code map, fork build, release process, keeping up with NewTube) are
 in **[docs/musicless/HANDOFF.md](docs/musicless/HANDOFF.md)**.
 
+### Cover people
+
+Also **on the phone**: no picture leaves it. A second decoder reads each video ahead of
+playback (a 360p copy for YouTube) and small models find faces
+([YuNet](https://github.com/opencv/opencv_zoo/tree/main/models/face_detection_yunet)), tell women
+from men ([InsightFace](https://github.com/deepinsight/insightface) genderage), find bodies and
+their outlines ([YOLO11n-seg](https://github.com/ultralytics/ultralytics)) and flag indecent scenes
+([nsfw_model](https://github.com/GantMan/nsfw_model)). The player draws the video with those
+parts pixelated. Thumbnails and avatars go through the same checks when they're loaded. The idea
+and the model choices follow [Naqi](https://github.com/haithamassoli/NaqiHalalVideoFilter).
+
+It errs on the side of covering:
+
+- A part of a video that isn't checked yet is covered whole: right after opening or seeking, and
+  for the rest of a video when no 360p H.264 copy exists (live streams, some new uploads).
+- With "Women" or "Men", a face stays covered until a few readings agree on it, and anyone it
+  isn't sure about (small, turned away, unclear) stays covered.
+- Telling women from men is a guess from the face; it can be wrong either way.
+- It uses more battery and processing. The first time it's turned on it downloads its four models
+  (about 16 MB) from this repo's models release; until they're in, everything stays covered.
+
+Details: **[docs/modesty/README.md](docs/modesty/README.md)**.
+
 ## بالعربية
 
 **NewTube Musicless** نسخة من تطبيق NewTube (المبني على SmartTube) تُزيل الموسيقى من فيديوهات
@@ -110,6 +137,10 @@ in **[docs/musicless/HANDOFF.md](docs/musicless/HANDOFF.md)**.
 - **تخطّي الصمت**: خيار في قائمة المشغّل يتجاوز الأجزاء الصامتة بسرعة، ومع إزالة الموسيقى يتجاوز
   أيضًا الأجزاء التي فيها موسيقى فقط. ويمكن حفظ الصوت بلا صمت أيضًا: مفتاح «تخطّي الصمت» في نافذة
   التنزيل، أو «حفظ بدون موسيقى وصمت» لملف صوتي من هاتفك، فيُحفَظ ملف أقصر بلا الأجزاء الصامتة.
+- **تغطية الأشخاص (تجريبية، معطّلة افتراضيًا)**: تُموّه الأشخاص في الفيديوهات والصور المصغّرة:
+  الجميع، أو النساء فقط، أو الرجال فقط، بتغطية الوجه أو الجسم أو حدوده أو الصورة كاملة. و«تغطية المشاهد
+  غير اللائقة» تُغطّي الصورة كاملة حول المشاهد التي يرصدها الكاشف. الفحص كله على هاتفك، وما لم يُفحَص
+  بعد يبقى مغطّى، ومن لا يتأكد منه التطبيق يُغطّى. من الإعدادات أو قائمة المشغّل.
 - **ملفات الترجمة**: أضف ترجمة من ملف (SRT وVTT وASS وTTML) للفيديوهات المنزّلة وملفات الهاتف.
 - **إعدادات مناسبة**: واجهة عربية، بدون الصفحة الرئيسية ولا المقاطع القصيرة (Shorts)، بدون
   اقتراحات «التالي»، وصور مصغّرة من لقطات الفيديو نفسه.
@@ -129,19 +160,26 @@ in **[docs/musicless/HANDOFF.md](docs/musicless/HANDOFF.md)**.
 | [Musicless](https://github.com/ieasybooks/musicless) | [الكتب المُيسّرة (ieasybooks)](https://github.com/ieasybooks) (MIT) | The idea and the separation method: the voice mask and DSP are ported from it |
 | [Spleeter](https://github.com/deezer/spleeter) | Deezer (MIT) | The 2-stem separation model |
 | [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) | k2-fsa | The ONNX export of the Spleeter model |
-| [ONNX Runtime](https://github.com/microsoft/onnxruntime) | Microsoft (MIT) | Running the model on the phone |
+| [ONNX Runtime](https://github.com/microsoft/onnxruntime) | Microsoft (MIT) | Running the models on the phone |
+| [Naqi](https://github.com/haithamassoli/NaqiHalalVideoFilter) | [@haithamassoli](https://github.com/haithamassoli) | The idea for Cover people, its model choices and the indecent-scene rule |
+| [YuNet](https://github.com/opencv/opencv_zoo/tree/main/models/face_detection_yunet) | OpenCV Zoo (MIT) | Finding faces |
+| [InsightFace](https://github.com/deepinsight/insightface) genderage | InsightFace (non-commercial research use) | Telling women from men |
+| [YOLO11n-seg](https://github.com/ultralytics/ultralytics) | Ultralytics (AGPL-3.0) | Finding bodies and their outlines |
+| [nsfw_model](https://github.com/GantMan/nsfw_model) | Gant Laborde (MIT) | Flagging indecent scenes |
 | [SponsorBlock](https://sponsor.ajay.app) · [DeArrow](https://dearrow.ajay.app) | Ajay Ramachandran and contributors | Segment and thumbnail data (CC BY-NC-SA 4.0) |
 | [Return YouTube Dislike](https://returnyoutubedislike.com) | RYD contributors | Dislike counts |
 | [androidx Media3](https://developer.android.com/media/media3) | Google (Apache-2.0) | Playback |
 
-Licenses for the Musicless parts ship inside the app (`assets/musicless/`); the rest are in
+Licenses for the Musicless and Cover people parts ship inside the app (`assets/musicless/`,
+`assets/modesty/`); the rest are in
 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). If you find this useful, consider
 [supporting SmartTube](https://github.com/yuliskov/SmartTube#donation), whose work is underneath.
 
 ## License
 
 [MIT](LICENSE), the same as NewTube and SmartTube. © yuliskov (SmartTube), NewTube contributors and
-NewTube Musicless contributors.
+NewTube Musicless contributors. The Cover people models, downloaded when it's turned on, keep their own licenses (see
+Credits): YOLO11n-seg is AGPL-3.0, and InsightFace's genderage model is for non-commercial use.
 
 ---
 
