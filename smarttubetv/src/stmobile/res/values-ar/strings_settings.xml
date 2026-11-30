@@ -180,6 +180,7 @@
     <string name="musicless_download_size">يتم تنزيل نموذج صوت بحجم 35 ميغابايت</string>
     <string name="musicless_retry">إعادة محاولة تنزيل نموذج الصوت</string>
     <string name="mobile_settings_remove_music">إزالة الموسيقى</string>
+    <string name="mobile_player_cover_faces">تغطية الوجوه</string>
     <string name="mobile_settings_remove_music_summary">يشغّل الأصوات البشرية فقط بعد فصلها على هذا الجهاز. ميزة تجريبية: تستهلك مزيدًا من البطارية والذاكرة، وينتظر الفيديو حتى تجهز الأصوات</string>
     <string name="mobile_settings_audio_focus_summary">يتوقف مؤقتًا عند المكالمات وصوت التطبيقات الأخرى. يُطبَّق على الفيديو التالي الذي تفتحه</string>
     <string name="mobile_settings_resume">الاستئناف</string>

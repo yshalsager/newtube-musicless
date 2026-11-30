@@ -571,6 +571,7 @@ public class Media3PlayerController implements Player.Listener {
         mNextSourceVoicesOnly = false;
         mLocalUri = mNextLocalUri;
         mNextLocalUri = null;
+        com.newtube.mobile.modesty.ModestyFilter.onSourceOpened(mContext, mLocalUri);
         if (mPlayer == null) {
             // Nothing downstream reports this, so without a line here the open simply evaporates:
             // no prepare, no error, no NetPath milestone - just a player stuck at 00:00.
@@ -1037,6 +1038,7 @@ public class Media3PlayerController implements Player.Listener {
     }
 
     public void release() {
+        com.newtube.mobile.modesty.ModestyFilter.stop();
         disarmRepoint();
         // Also prevents a running prebuild from repopulating the stash after this cleanup.
         mOpenGeneration.invalidate(this::clearStashedSource);

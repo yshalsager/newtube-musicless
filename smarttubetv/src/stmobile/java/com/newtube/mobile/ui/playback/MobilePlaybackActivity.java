@@ -1312,7 +1312,7 @@ public class MobilePlaybackActivity extends MobileActivity
         // session-long Surface to each new player instance. On the very first open the texture
         // may not exist yet - the SurfaceTextureListener attaches it on availability.
         if (mSessionSurface != null) {
-            mPlayer.setVideoSurface(mSessionSurface);
+            mPlayer.setVideoSurface(com.newtube.mobile.modesty.ModestyFilter.surfaceFor(this, mPlayer, mSessionSurface));
         }
         // The stock black shutter only lifts on a "rendered first frame" event tied to
         // PlayerView-owned surfaces; with the external surface it would sit over the loading
@@ -4066,6 +4066,13 @@ public class MobilePlaybackActivity extends MobileActivity
                     com.newtube.mobile.player.MusiclessPrefs.setOn(this, !musicless);
                     restartEngine();
                 });
+        // Prototype: cover faces. The video effect is built with the player, so a flip restarts it.
+        boolean coverFaces = com.newtube.mobile.modesty.ModestyFilter.isOn(this);
+        addMenuRow(content, sheet, R.drawable.ic_player_cover_faces, R.string.mobile_player_cover_faces,
+                stateLabel(coverFaces), false, () -> {
+                    com.newtube.mobile.modesty.ModestyFilter.setOn(this, !coverFaces);
+                    restartEngine();
+                });
         // Audio track, like YouTube: only on videos that ship more than one language (dubs).
         List<AudioTrackChoices.Choice> audioChoices = audioTrackChoices();
         if (audioChoices.size() > 1) {
@@ -4872,7 +4879,7 @@ public class MobilePlaybackActivity extends MobileActivity
                 mSessionTexture = texture;
                 mSessionSurface = new Surface(texture);
                 if (mPlayer != null) {
-                    mPlayer.setVideoSurface(mSessionSurface);
+                    mPlayer.setVideoSurface(com.newtube.mobile.modesty.ModestyFilter.surfaceFor(MobilePlaybackActivity.this, mPlayer, mSessionSurface));
                 }
             } else if (texture != mSessionTexture) {
                 // The view re-created its texture (re-attach after mini / return from background):
@@ -5311,6 +5318,7 @@ public class MobilePlaybackActivity extends MobileActivity
     }
 
     private void releaseSessionTexture() {
+        com.newtube.mobile.modesty.ModestyFilter.releaseRenderer(); // it draws into the session surface
         if (mSessionSurface != null) {
             mSessionSurface.release();
             mSessionSurface = null;
