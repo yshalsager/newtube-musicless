@@ -69,11 +69,185 @@ public class ModestyLogicTest {
     }
 
     @Test
-    public void storedBoxesTurnUprightWithTheVideosRotation() {
-        float[] b = {0.1f, 0.2f, 0.3f, 0.4f};
-        assertSame(b, FaceAnalyzer.upright(b, 0));
-        assertArrayEquals(new float[] {0.6f, 0.1f, 0.8f, 0.3f}, FaceAnalyzer.upright(b, 90), 1e-6f);
-        assertArrayEquals(new float[] {0.7f, 0.6f, 0.9f, 0.8f}, FaceAnalyzer.upright(b, 180), 1e-6f);
-        assertArrayEquals(new float[] {0.2f, 0.7f, 0.4f, 0.9f}, FaceAnalyzer.upright(b, 270), 1e-6f);
+    public void uprightPixelsMapToTheStoredFrame() {
+        // a 4x2 stored frame; upright (0, 0) is its top-left after turning it clockwise
+        assertEquals(0 << 16 | 1, Yuv.stored(90, 0, 0, 4, 2)); // bottom-left of the stored frame
+        assertEquals(3 << 16 | 1, Yuv.stored(180, 0, 0, 4, 2));
+        assertEquals(3 << 16 | 0, Yuv.stored(270, 0, 0, 4, 2));
+        assertEquals(2 << 16 | 1, Yuv.stored(0, 2, 1, 4, 2));
+    }
+
+    /** Women mode: a face stays covered until its votes are settled and say male, and any later doubt covers it again. */
+    @Test
+    public void genderModeSparesOnlySettledTracksOfTheOtherGender() {
+        FaceTimeline t = new FaceTimeline(FaceTimeline.WOMEN);
+        t.restart(0);
+        long us = 0;
+        for (int i = 0; i < 4; i++, us += 100_000) vote(t, us, FACE, 1);
+        assertEquals(4, t.boxesAt(200_000).length); // 4 male votes: not settled yet
+        vote(t, us, FACE, 0); // unreadable: doesn't count
+        us += 100_000;
+        assertEquals(4, t.boxesAt(200_000).length);
+        vote(t, us, FACE, 1); // fifth vote: settled, male
+        assertEquals(0, t.boxesAt(200_000).length);
+        assertEquals(0, t.boxesAt(us).length);
+
+        // the next face in the same place reads female: the whole track is covered again
+        us += 100_000;
+        int next = t.add(us, FACE)[0];
+        assertEquals(true, t.wantsVote(next)); // spared tracks are checked on every face
+        t.vote(next, -1);
+        assertEquals(4, t.boxesAt(200_000).length);
+
+        // after a cut the same place is a new face, with its own votes
+        FaceTimeline c = new FaceTimeline(FaceTimeline.WOMEN);
+        c.restart(0);
+        for (int i = 0; i < 5; i++) vote(c, i * 100_000L, FACE, 1);
+        c.cut();
+        int id = c.add(600_000, FACE)[0];
+        assertEquals(true, c.wantsVote(id));
+        assertEquals(4, c.boxesAt(600_000).length);
+        assertEquals(0, c.boxesAt(100_000).length);
+
+        // a track that ends with a tie, or no readable votes, stays covered; one with fewer votes but a clear majority is spared
+        FaceTimeline e = new FaceTimeline(FaceTimeline.WOMEN);
+        e.restart(0);
+        vote(e, 0, FACE, 1);
+        vote(e, 100_000, FACE, -1);
+        e.add(3_000_000, FaceTimeline.NONE); // the track is over
+        assertEquals(4, e.boxesAt(50_000).length);
+        FaceTimeline m = new FaceTimeline(FaceTimeline.MEN);
+        m.restart(0);
+        vote(m, 0, FACE, -1);
+        vote(m, 100_000, FACE, -1);
+        m.cut();
+        assertEquals(0, m.boxesAt(50_000).length);
+
+        // everyone: no votes asked for
+        FaceTimeline a = new FaceTimeline();
+        a.restart(0);
+        assertEquals(false, a.wantsVote(a.add(0, FACE)[0]));
+    }
+
+    private static void vote(FaceTimeline t, long us, float[] box, int vote) {
+        int id = t.add(us, box)[0];
+        if (t.wantsVote(id)) t.vote(id, vote);
+    }
+
+    @Test
+    public void gendersVotesNeedConfidence() {
+        assertEquals(1, GenderVoter.decide(0f, 2f, GenderVoter.VIDEO_FLOOR)); // 88%
+        assertEquals(-1, GenderVoter.decide(2f, 0f, GenderVoter.VIDEO_FLOOR));
+        assertEquals(0, GenderVoter.decide(0f, 0.75f, GenderVoter.VIDEO_FLOOR)); // 68%: unsure
+        assertEquals(0, GenderVoter.decide(0f, 2f, GenderVoter.PICTURE_FLOOR)); // one picture needs 90%
+        assertEquals(1, GenderVoter.decide(0f, 3f, GenderVoter.PICTURE_FLOOR)); // 95%
+    }
+
+    private static final boolean[] FULL = {true, true, true, true};
+
+    private static PersonDetector.Person person(float x1, float y1, float x2, float y2) {
+        return new PersonDetector.Person(new float[] {x1, y1, x2, y2}, FULL, 2, 2);
+    }
+
+    /** A body follows the one face in its head area; none, two, or a face shared with someone else: covered. */
+    @Test
+    public void bodiesFollowTheirOwnFaceOnly() {
+        float[] faces = {0.45f, 0.1f, 0.55f, 0.2f, 0.85f, 0.1f, 0.95f, 0.2f};
+        int[] ids = {7, 8};
+        List<PersonDetector.Person> people = java.util.Arrays.asList(
+                person(0.4f, 0.05f, 0.6f, 0.9f),   // face 7 in its head area
+                person(0.0f, 0.05f, 0.2f, 0.9f),   // no face
+                person(0.8f, 0.5f, 1.0f, 0.9f));   // face 8 is above it, not in its head area
+        assertArrayEquals(new int[] {7, -1, -1}, FaceTimeline.owners(people, faces, ids));
+        // someone standing behind with face 7 in their head area too: ambiguous for both
+        List<PersonDetector.Person> overlap = java.util.Arrays.asList(person(0.4f, 0.05f, 0.6f, 0.9f), person(0.35f, 0.0f, 0.65f, 0.95f));
+        assertArrayEquals(new int[] {-1, -1}, FaceTimeline.owners(overlap, faces, ids));
+    }
+
+    @Test
+    public void stylesAndIndecentScenes() {
+        List<PersonDetector.Person> one = java.util.Collections.singletonList(person(0.3f, 0.3f, 0.7f, 1f));
+        FaceTimeline body = new FaceTimeline(FaceTimeline.EVERYONE, FaceTimeline.BODY, false);
+        body.restart(0);
+        body.add(0, FaceTimeline.NONE, one, false);
+        assertArrayEquals(new float[] {0.28f, 0.265f, 0.72f, 1f}, body.boxesAt(0), 1e-6f); // padded 5%
+
+        FaceTimeline frame = new FaceTimeline(FaceTimeline.EVERYONE, FaceTimeline.FRAME, false);
+        frame.restart(0);
+        frame.add(0, FaceTimeline.NONE, one, false);
+        frame.add(1_000_000, FaceTimeline.NONE);
+        assertSame(FaceTimeline.ALL, frame.boxesAt(0));
+        assertEquals(0, frame.boxesAt(1_000_000).length);
+
+        FaceTimeline outline = new FaceTimeline(FaceTimeline.EVERYONE, FaceTimeline.OUTLINE, false);
+        outline.restart(0);
+        outline.add(0, FaceTimeline.NONE, one, false);
+        assertEquals(0, outline.boxesAt(0).length); // the body is in the mask, not a box
+        byte[] grid = new byte[10 * 10];
+        assertEquals(true, outline.maskAt(0, grid, 10, 10));
+        assertEquals(1, grid[5 * 10 + 5]);
+        assertEquals(0, grid[0]);
+
+        // nobody covered, only scenes: a flagged sample covers 0.5 s before and 1.5 s after it
+        FaceTimeline scenes = new FaceTimeline(ModestyFilter.OFF, FaceTimeline.FACE, true);
+        scenes.restart(0);
+        for (long us = 0; us <= 5_000_000; us += 250_000) scenes.add(us, FACE, one, us == 2_000_000);
+        assertEquals(0, scenes.boxesAt(1_000_000).length); // faces and bodies aren't covered
+        assertSame(FaceTimeline.ALL, scenes.boxesAt(1_600_000));
+        assertSame(FaceTimeline.ALL, scenes.boxesAt(3_400_000));
+        assertEquals(0, scenes.boxesAt(3_600_000).length);
+        assertSame(FaceTimeline.ALL, scenes.boxesAt(4_800_000)); // not analyzed 0.5 s ahead yet
+    }
+
+    @Test
+    public void indecentFiringRuleIsNaqis() {
+        // drawings, hentai, neutral, porn, sexy
+        assertEquals(true, NsfwDetector.fires(new float[] {0.1f, 0.1f, 0.1f, 0.6f, 0.1f}, 50));
+        assertEquals(true, NsfwDetector.fires(new float[] {0f, 0f, 0.1f, 0f, 0.85f}, 50));
+        assertEquals(false, NsfwDetector.fires(new float[] {0.05f, 0f, 0.9f, 0.05f, 0f}, 50));
+        assertEquals(false, NsfwDetector.fires(new float[] {0f, 0f, 0.55f, 0.8f, 0f}, 0)); // neutral veto
+        assertEquals(0.425f, NsfwDetector.threshold(3, 50), 1e-6f);
+    }
+
+    @Test
+    public void personDecodeKeepsPeopleAndTheirOutline() {
+        float[] out = new float[116 * PersonDetector.ANCHORS];
+        float[] proto = new float[32 * 80 * 80];
+        int a = 5;
+        out[a] = 160; out[PersonDetector.ANCHORS + a] = 160; // centre
+        out[2 * PersonDetector.ANCHORS + a] = 100; out[3 * PersonDetector.ANCHORS + a] = 200; // size
+        out[4 * PersonDetector.ANCHORS + a] = 0.9f; // person
+        out[6 * PersonDetector.ANCHORS + 9] = 0.9f; // another anchor: a car, not a person
+        out[84 * PersonDetector.ANCHORS + a] = 1f; // first mask coefficient
+        for (int y = 0; y < 80; y++) for (int x = 0; x < 40; x++) proto[y * 80 + x] = 1f; // left half inside
+        for (int y = 0; y < 80; y++) for (int x = 40; x < 80; x++) proto[y * 80 + x] = -1f;
+        List<PersonDetector.Person> people = PersonDetector.decode(out, proto, 320, 160);
+        assertEquals(1, people.size());
+        PersonDetector.Person p = people.get(0);
+        assertArrayEquals(new float[] {110f / 320, 60f / 160, 210f / 320, 260f / 160}, p.box, 1e-6f);
+        assertEquals(16, p.maskW);
+        assertEquals(32, p.maskH);
+        assertEquals(true, p.mask[0]); // x 110..: proto column 27, inside
+        assertEquals(false, p.mask[15]); // x ~207: proto column 51, outside
+    }
+
+    @Test
+    public void letterboxFillsTopLeftInEitherOrderAndClearsOnResize() {
+        Frame wide = frame(2, 1, 0x102030), tall = frame(1, 2, 0x102030);
+        java.nio.FloatBuffer input = java.nio.FloatBuffer.allocate(3 * 4 * 4);
+        assertEquals(4 << 16 | 2, YuNet.letterbox(wide, input, 4, true, 0));
+        assertEquals(0x30, input.get(0), 0f); // B first
+        assertEquals(0x10, input.get(2 * 16), 0f);
+        YuNet.letterbox(tall, input, 4, false, 4 << 16 | 2);
+        assertEquals(0x10 / 255f, input.get(0), 1e-6f); // R first, 0..1
+        assertEquals(0f, input.get(2), 0f); // the wide frame's old pixel was cleared
+    }
+
+    private static Frame frame(int w, int h, int rgb) {
+        return new Frame() {
+            @Override public int width() { return w; }
+            @Override public int height() { return h; }
+            @Override public int rgb(int x, int y) { return rgb; }
+        };
     }
 }

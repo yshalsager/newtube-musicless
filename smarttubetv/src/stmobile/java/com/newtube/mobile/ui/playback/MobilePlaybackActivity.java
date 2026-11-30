@@ -4066,11 +4066,19 @@ public class MobilePlaybackActivity extends MobileActivity
                     com.newtube.mobile.player.MusiclessPrefs.setOn(this, !musicless);
                     restartEngine();
                 });
-        // Prototype: cover faces. The video effect is built with the player, so a flip restarts it.
-        boolean coverFaces = com.newtube.mobile.modesty.ModestyFilter.isOn(this);
+        // Prototype: cover people (everyone / women / men), how, and indecent scenes.
+        int coverWho = com.newtube.mobile.modesty.ModestyFilter.who(this);
         addMenuRow(content, sheet, R.drawable.ic_player_cover_faces, R.string.mobile_player_cover_faces,
-                stateLabel(coverFaces), false, () -> {
-                    com.newtube.mobile.modesty.ModestyFilter.setOn(this, !coverFaces);
+                coverFacesLabel(coverWho), true, this::showCoverFacesSheet);
+        if (coverWho != com.newtube.mobile.modesty.ModestyFilter.OFF) {
+            addMenuRow(content, sheet, R.drawable.ic_player_cover_faces, R.string.mobile_player_cover_style,
+                    getString(COVER_STYLE_LABELS[com.newtube.mobile.modesty.ModestyFilter.style(this)]), true,
+                    this::showCoverStyleSheet);
+        }
+        boolean coverNsfw = com.newtube.mobile.modesty.ModestyFilter.nsfw(this);
+        addMenuRow(content, sheet, R.drawable.ic_player_cover_faces, R.string.mobile_player_cover_nsfw,
+                stateLabel(coverNsfw), false, () -> {
+                    com.newtube.mobile.modesty.ModestyFilter.setNsfw(this, !coverNsfw);
                     restartEngine();
                 });
         // Audio track, like YouTube: only on videos that ship more than one language (dubs).
@@ -7389,6 +7397,70 @@ public class MobilePlaybackActivity extends MobileActivity
     private String audioTrackLabel(@Nullable String language) {
         return TextUtils.isEmpty(language)
                 ? getString(R.string.mobile_audio_default) : AudioTrackLabel.format(this, language);
+    }
+
+    /** Who "Cover faces" covers. The renderer and the analyzer are built with the player, so a change restarts it. */
+    private void showCoverFacesSheet() {
+        cancelAutoHide();
+
+        BottomSheetDialog dialog = new BottomSheetDialog(this);
+        View content = getLayoutInflater().inflate(R.layout.sheet_mobile_quality, null);
+        dialog.setContentView(content);
+        ((TextView) content.findViewById(R.id.quality_sheet_quality_title))
+                .setText(R.string.mobile_player_cover_faces);
+        LinearLayout list = content.findViewById(R.id.quality_sheet_quality_list);
+        int current = com.newtube.mobile.modesty.ModestyFilter.who(this);
+        for (int who : new int[] {com.newtube.mobile.modesty.ModestyFilter.OFF,
+                com.newtube.mobile.modesty.FaceTimeline.EVERYONE, com.newtube.mobile.modesty.FaceTimeline.WOMEN,
+                com.newtube.mobile.modesty.FaceTimeline.MEN}) {
+            addQualityRow(list, coverFacesLabel(who), who == current, () -> {
+                dialog.dismiss();
+                if (who != current) {
+                    com.newtube.mobile.modesty.ModestyFilter.setWho(this, who);
+                    restartEngine();
+                }
+            });
+        }
+
+        showPlayerSheet(dialog);
+    }
+
+    /** In FaceTimeline's FACE / BODY / OUTLINE / FRAME order. */
+    private static final int[] COVER_STYLE_LABELS = {R.string.mobile_player_cover_style_face,
+            R.string.mobile_player_cover_style_body, R.string.mobile_player_cover_style_outline,
+            R.string.mobile_player_cover_style_frame};
+
+    private void showCoverStyleSheet() {
+        cancelAutoHide();
+
+        BottomSheetDialog dialog = new BottomSheetDialog(this);
+        View content = getLayoutInflater().inflate(R.layout.sheet_mobile_quality, null);
+        dialog.setContentView(content);
+        ((TextView) content.findViewById(R.id.quality_sheet_quality_title))
+                .setText(R.string.mobile_player_cover_style);
+        LinearLayout list = content.findViewById(R.id.quality_sheet_quality_list);
+        int current = com.newtube.mobile.modesty.ModestyFilter.style(this);
+        for (int style = 0; style < COVER_STYLE_LABELS.length; style++) {
+            int picked = style;
+            addQualityRow(list, getString(COVER_STYLE_LABELS[style]), style == current, () -> {
+                dialog.dismiss();
+                if (picked != current) {
+                    com.newtube.mobile.modesty.ModestyFilter.setStyle(this, picked);
+                    restartEngine();
+                }
+            });
+        }
+
+        showPlayerSheet(dialog);
+    }
+
+    private String coverFacesLabel(int who) {
+        switch (who) {
+            case com.newtube.mobile.modesty.FaceTimeline.EVERYONE: return getString(R.string.mobile_player_cover_everyone);
+            case com.newtube.mobile.modesty.FaceTimeline.WOMEN: return getString(R.string.mobile_player_cover_women);
+            case com.newtube.mobile.modesty.FaceTimeline.MEN: return getString(R.string.mobile_player_cover_men);
+            default: return stateLabel(false);
+        }
     }
 
     /**

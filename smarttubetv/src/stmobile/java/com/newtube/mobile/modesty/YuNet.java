@@ -1,17 +1,13 @@
 package com.newtube.mobile.modesty;
 
 import android.content.Context;
-import android.graphics.Rect;
-import android.media.Image;
 
 import ai.onnxruntime.OnnxTensor;
 import ai.onnxruntime.OrtEnvironment;
 import ai.onnxruntime.OrtException;
 import ai.onnxruntime.OrtSession;
 
-import java.io.ByteArrayOutputStream;
 import java.io.IOException;
-import java.io.InputStream;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.nio.FloatBuffer;
@@ -35,22 +31,15 @@ final class YuNet implements AutoCloseable {
     private int contentW, contentH;
 
     YuNet(Context context) throws IOException, OrtException {
-        byte[] model;
-        try (InputStream in = context.getAssets().open("modesty/yunet.onnx")) {
-            ByteArrayOutputStream out = new ByteArrayOutputStream();
-            byte[] buf = new byte[16384];
-            for (int n; (n = in.read(buf)) > 0; ) out.write(buf, 0, n);
-            model = out.toByteArray();
-        }
         OrtSession.SessionOptions options = new OrtSession.SessionOptions();
         options.setIntraOpNumThreads(1); // ~12 ms a frame on one x86 core; leave cores to music removal
         options.setInterOpNumThreads(1);
-        session = env.createSession(model, options);
+        session = env.createSession(ModestyFilter.model(context, "yunet.onnx"), options);
     }
 
-    /** Faces in a decoded YUV 4:2:0 frame, normalized to its crop rect, best first: x1,y1,x2,y2 each. */
-    float[] detect(Image image) throws OrtException {
-        fill(image);
+    /** Faces in an upright frame, normalized to it, best first: x1,y1,x2,y2 each. */
+    float[] detect(Frame frame) throws OrtException {
+        fill(frame);
         return run();
     }
 
@@ -84,38 +73,37 @@ final class YuNet implements AutoCloseable {
         return out;
     }
 
-    /** Copies the frame, scaled to the canvas, as BGR 0..255 (BT.601), nearest neighbour. */
-    private void fill(Image image) {
-        Rect crop = image.getCropRect();
-        int w = crop.width(), h = crop.height();
-        float scale = (float) SIDE / Math.max(w, h);
-        int newW = Math.round(w * scale), newH = Math.round(h * scale);
-        if (newW != contentW || newH != contentH) {
-            for (int i = 0; i < 3 * SIDE * SIDE; i++) input.put(i, 0f); // only the frame area changes per frame
-        }
-        contentW = newW;
-        contentH = newH;
-        Image.Plane[] p = image.getPlanes();
-        ByteBuffer y = p[0].getBuffer(), u = p[1].getBuffer(), v = p[2].getBuffer();
-        int yRow = p[0].getRowStride(), yPix = p[0].getPixelStride();
-        int uvRow = p[1].getRowStride(), uvPix = p[1].getPixelStride();
-        int plane = SIDE * SIDE;
-        for (int cy = 0; cy < contentH; cy++) {
-            int sy = crop.top + Math.min(h - 1, (int) (cy / scale));
-            for (int cx = 0; cx < contentW; cx++) {
-                int sx = crop.left + Math.min(w - 1, (int) (cx / scale));
-                float yy = (y.get(sy * yRow + sx * yPix) & 0xFF);
-                int c = (sy / 2) * uvRow + (sx / 2) * uvPix;
-                float uu = (u.get(c) & 0xFF) - 128f, vv = (v.get(c) & 0xFF) - 128f;
-                int at = cy * SIDE + cx;
-                input.put(at, clamp(yy + 1.772f * uu));                       // B
-                input.put(plane + at, clamp(yy - 0.344f * uu - 0.714f * vv)); // G
-                input.put(2 * plane + at, clamp(yy + 1.402f * vv));           // R
-            }
-        }
+    /** Copies the frame, scaled to the canvas, as BGR 0..255, nearest neighbour. */
+    private void fill(Frame frame) {
+        int size = letterbox(frame, input, SIDE, true, contentW << 16 | contentH);
+        contentW = size >>> 16;
+        contentH = size & 0xFFFF;
     }
 
-    private static float clamp(float x) { return x < 0 ? 0 : x > 255 ? 255 : x; }
+    /**
+     * {@code frame} scaled to fit a {@code side}-square NCHW canvas, top-left, nearest neighbour:
+     * BGR 0..255 ({@code bgr}) or RGB 0..1. Returns its size there as w << 16 | h; the rest of the
+     * canvas is cleared when that differs from {@code last} (otherwise only the frame area changes).
+     */
+    static int letterbox(Frame frame, FloatBuffer input, int side, boolean bgr, int last) {
+        float scale = (float) side / Math.max(frame.width(), frame.height());
+        int w = Math.round(frame.width() * scale), h = Math.round(frame.height() * scale);
+        if ((w << 16 | h) != last) {
+            for (int i = 0; i < 3 * side * side; i++) input.put(i, 0f);
+        }
+        int plane = side * side, first = bgr ? 0 : 16, last3 = bgr ? 16 : 0;
+        float div = bgr ? 1f : 255f;
+        for (int cy = 0; cy < h; cy++) {
+            int sy = (int) (cy / scale);
+            for (int cx = 0; cx < w; cx++) {
+                int rgb = frame.rgb((int) (cx / scale), sy), at = cy * side + cx;
+                input.put(at, ((rgb >> first) & 0xFF) / div);
+                input.put(plane + at, ((rgb >> 8) & 0xFF) / div);
+                input.put(2 * plane + at, ((rgb >> last3) & 0xFF) / div);
+            }
+        }
+        return w << 16 | h;
+    }
 
     /** YuNet's anchor-free decode then greedy NMS; boxes in canvas pixels, best score first. */
     static List<float[]> decode(float[][] cls, float[][] obj, float[][] box) {

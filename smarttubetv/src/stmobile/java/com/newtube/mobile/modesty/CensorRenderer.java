@@ -25,8 +25,8 @@ import java.util.concurrent.CountDownLatch;
 
 /**
  * Sits between the decoder and the screen: the player renders into {@link #inputSurface()}, and
- * every frame is drawn onto the real output with {@link ModestyFilter#timeline()}'s faces
- * pixelated (or all of it, while the frame's time isn't analyzed).
+ * every frame is drawn onto the real output with what {@link ModestyFilter#timeline()} covers
+ * pixelated: boxes, outlines, or all of it (also while the frame's time isn't analyzed).
  *
  * <p>Media3's own video effects were tried first and dropped: a pause or a seek out of the end
  * could leave decoded frames stuck in the effect pipeline until the decoder timed out. Here every
@@ -38,6 +38,8 @@ import java.util.concurrent.CountDownLatch;
 final class CensorRenderer implements SurfaceTexture.OnFrameAvailableListener, VideoFrameMetadataListener {
     private static final String TAG = "Modesty";
     static final int MAX_BOXES = 8;
+    /** The outline map's cells (upright frame, row-major from the top). */
+    static final int MASK_W = 64, MASK_H = 64;
     private static final int TIMES = 64;
     private static final long REDRAW_MS = 250;
 
@@ -60,6 +62,8 @@ final class CensorRenderer implements SurfaceTexture.OnFrameAvailableListener, V
             + "uniform int uCount;\n"
             + "uniform float uAll;\n"
             + "uniform vec2 uBlock;\n"
+            + "uniform sampler2D uMask;\n"
+            + "uniform float uUseMask;\n"
             + "varying vec2 vPos;\n"
             + "void main() {\n"
             + "  bool covered = uAll > 0.5;\n"
@@ -68,6 +72,7 @@ final class CensorRenderer implements SurfaceTexture.OnFrameAvailableListener, V
             + "    vec4 b = uBoxes[i];\n"
             + "    if (vPos.x >= b.x && vPos.x <= b.z && vPos.y >= b.y && vPos.y <= b.w) covered = true;\n"
             + "  }\n"
+            + "  if (uUseMask > 0.5 && texture2D(uMask, vec2(vPos.x, 1.0 - vPos.y)).r > 0.5) covered = true;\n"
             + "  vec2 p = covered ? (floor(vPos / uBlock) + 0.5) * uBlock : vPos;\n"
             + "  gl_FragColor = texture2D(uTex, (uTexMatrix * vec4(p, 0.0, 1.0)).xy);\n"
             + "}\n";
@@ -80,14 +85,16 @@ final class CensorRenderer implements SurfaceTexture.OnFrameAvailableListener, V
     private final float[] texMatrix = new float[16];
     private final float[] boxes = new float[4 * MAX_BOXES];
     private final Runnable redraw = this::draw;
+    private final byte[] mask = new byte[MASK_W * MASK_H];
+    private final ByteBuffer maskPixels = ByteBuffer.allocateDirect(MASK_W * MASK_H);
 
     private EGLDisplay display = EGL14.EGL_NO_DISPLAY;
     private EGLContext context = EGL14.EGL_NO_CONTEXT;
     private EGLSurface window = EGL14.EGL_NO_SURFACE;
     private SurfaceTexture input;
     private Surface inputSurface;
-    private int program, texture;
-    private int aPos, uTexMatrix, uBoxes, uCount, uAll, uBlock;
+    private int program, texture, maskTexture;
+    private int aPos, uTexMatrix, uBoxes, uCount, uAll, uBlock, uUseMask;
     private FloatBuffer quad;
     private long lastMediaUs = Long.MIN_VALUE;
     private boolean haveFrame;
@@ -172,10 +179,12 @@ final class CensorRenderer implements SurfaceTexture.OnFrameAvailableListener, V
     private void draw() {
         gl.removeCallbacks(redraw);
         if (!haveFrame) return;
-        float[] found = lastMediaUs == Long.MIN_VALUE ? FaceTimeline.ALL : ModestyFilter.timeline().boxesAt(lastMediaUs);
+        FaceTimeline timeline = ModestyFilter.timeline();
+        float[] found = lastMediaUs == Long.MIN_VALUE ? FaceTimeline.ALL : timeline.boxesAt(lastMediaUs);
         // more faces than the shader takes: cover the frame rather than leave some showing
         boolean all = found == FaceTimeline.ALL || found.length / 4 > MAX_BOXES;
         int count = all ? 0 : found.length / 4;
+        boolean useMask = !all && timeline.usesMask() && timeline.maskAt(lastMediaUs, mask, MASK_W, MASK_H);
         for (int i = 0; i < count; i++) { // top-left origin to bottom-left: flip y
             boxes[4 * i] = found[4 * i];
             boxes[4 * i + 1] = 1 - found[4 * i + 3];
@@ -194,19 +203,29 @@ final class CensorRenderer implements SurfaceTexture.OnFrameAvailableListener, V
         GLES20.glUniform4fv(uBoxes, MAX_BOXES, boxes, 0);
         GLES20.glUniform1i(uCount, count);
         GLES20.glUniform1f(uAll, all ? 1f : 0f);
+        GLES20.glUniform1f(uUseMask, useMask ? 1f : 0f);
+        if (useMask) {
+            maskPixels.clear();
+            for (byte b : mask) maskPixels.put(b != 0 ? (byte) 255 : 0);
+            maskPixels.position(0);
+            GLES20.glActiveTexture(GLES20.GL_TEXTURE1);
+            GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, maskTexture);
+            GLES20.glTexImage2D(GLES20.GL_TEXTURE_2D, 0, GLES20.GL_LUMINANCE, MASK_W, MASK_H, 0,
+                    GLES20.GL_LUMINANCE, GLES20.GL_UNSIGNED_BYTE, maskPixels);
+        }
         GLES20.glUniform2f(uBlock, block, block * size[0] / Math.max(1, size[1]));
         GLES20.glVertexAttribPointer(aPos, 2, GLES20.GL_FLOAT, false, 0, quad);
         GLES20.glEnableVertexAttribArray(aPos);
         GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP, 0, 4);
         EGL14.eglSwapBuffers(display, window);
         frames++;
-        if (all || count > 0) covered++;
+        if (all || count > 0 || useMask) covered++;
         if (frames % 150 == 0) {
             Log.i(TAG, "draw frames=" + frames + " covered=" + covered + " mediaUs=" + lastMediaUs
-                    + " boxes=" + count + " all=" + all + " size=" + size[0] + "x" + size[1]);
+                    + " boxes=" + count + " mask=" + useMask + " all=" + all + " size=" + size[0] + "x" + size[1]);
         }
-        // Paused on a frame that isn't analyzed yet: look again soon, the analyzer may get there.
-        if (all) gl.postDelayed(redraw, REDRAW_MS);
+        // Paused on a covered frame: look again soon, the analyzer may get there or settle a verdict.
+        if (all || count > 0 || useMask) gl.postDelayed(redraw, REDRAW_MS);
     }
 
     private void setUp() {
@@ -239,15 +258,29 @@ final class CensorRenderer implements SurfaceTexture.OnFrameAvailableListener, V
         uCount = GLES20.glGetUniformLocation(program, "uCount");
         uAll = GLES20.glGetUniformLocation(program, "uAll");
         uBlock = GLES20.glGetUniformLocation(program, "uBlock");
+        uUseMask = GLES20.glGetUniformLocation(program, "uUseMask");
         GLES20.glUseProgram(program);
         GLES20.glUniform1i(GLES20.glGetUniformLocation(program, "uTex"), 0);
+        GLES20.glUniform1i(GLES20.glGetUniformLocation(program, "uMask"), 1);
         float[] corners = {-1, -1, 1, -1, -1, 1, 1, 1};
         quad = ByteBuffer.allocateDirect(corners.length * 4).order(ByteOrder.nativeOrder()).asFloatBuffer();
         quad.put(corners).position(0);
 
-        int[] textures = new int[1];
-        GLES20.glGenTextures(1, textures, 0);
+        int[] textures = new int[2];
+        GLES20.glGenTextures(2, textures, 0);
         texture = textures[0];
+        maskTexture = textures[1];
+        GLES20.glPixelStorei(GLES20.GL_UNPACK_ALIGNMENT, 1);
+        GLES20.glActiveTexture(GLES20.GL_TEXTURE1);
+        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, maskTexture);
+        for (int param : new int[] {GLES20.GL_TEXTURE_MIN_FILTER, GLES20.GL_TEXTURE_MAG_FILTER}) {
+            GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, param, GLES20.GL_NEAREST);
+        }
+        GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_S, GLES20.GL_CLAMP_TO_EDGE);
+        GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_T, GLES20.GL_CLAMP_TO_EDGE);
+        GLES20.glTexImage2D(GLES20.GL_TEXTURE_2D, 0, GLES20.GL_LUMINANCE, MASK_W, MASK_H, 0,
+                GLES20.GL_LUMINANCE, GLES20.GL_UNSIGNED_BYTE, maskPixels);
+        GLES20.glActiveTexture(GLES20.GL_TEXTURE0);
         GLES20.glBindTexture(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, texture);
         GLES20.glTexParameteri(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, GLES20.GL_TEXTURE_MIN_FILTER, GLES20.GL_LINEAR);
         GLES20.glTexParameteri(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, GLES20.GL_TEXTURE_MAG_FILTER, GLES20.GL_LINEAR);

@@ -120,6 +120,8 @@ public class Media3PlayerController implements Player.Listener {
     /** NEWTUBE(readiness): the answer the last generated-DASH open played (see getMediaReadinessHoldMs). */
     @Nullable
     private volatile MediaItemFormatInfo mReadinessAnswer;
+    /** The DASH formats of the video being opened, for Cover faces. */
+    private volatile MediaItemFormatInfo mModestyInfo;
     // NEWTUBE(live): last resort for a pathological live stream - rate-limits BLW recoveries.
     private long mLastLiveEdgeRecoveryMs;
 
@@ -323,6 +325,7 @@ public class Media3PlayerController implements Player.Listener {
             return;
         }
         mReadinessAnswer = formatInfo;
+        mModestyInfo = formatInfo; // Cover faces analyzes a low-resolution copy of these formats
         // NEWTUBE(prepare-stash): a pre-built source for this exact video skips the XML gen+parse
         // AND the executor round-trip - prepare fires synchronously, within ~1ms of this call.
         if (!formatInfo.isLive()) {
@@ -571,7 +574,12 @@ public class Media3PlayerController implements Player.Listener {
         mNextSourceVoicesOnly = false;
         mLocalUri = mNextLocalUri;
         mNextLocalUri = null;
-        com.newtube.mobile.modesty.ModestyFilter.onSourceOpened(mContext, mLocalUri);
+        MediaItemFormatInfo modestyInfo = mModestyInfo;
+        mModestyInfo = null;
+        com.newtube.mobile.modesty.ModestyFilter.onSourceOpened(mContext, mLocalUri,
+                modestyInfo != null && !modestyInfo.isLive()
+                        && java.util.Objects.equals(modestyInfo.getVideoId(), getVideoId())
+                        ? modestyInfo.getAdaptiveFormats() : null);
         if (mPlayer == null) {
             // Nothing downstream reports this, so without a line here the open simply evaporates:
             // no prepare, no error, no NetPath milestone - just a player stuck at 00:00.
