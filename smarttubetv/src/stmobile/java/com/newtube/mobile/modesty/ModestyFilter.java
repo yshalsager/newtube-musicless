@@ -114,7 +114,8 @@ public final class ModestyFilter {
 
     @Nullable static synchronized FaceTimeline analysisForHold(Object source) {
         if (analyzer == null || !analyzer.available()) return null;
-        if (source instanceof LocalVideoVersion && !((LocalVideoVersion) source).permitsSamples()) return null;
+        // A hold can wait for a fresh check; readiness and rendering still require one.
+        if (source instanceof LocalVideoVersion && !((LocalVideoVersion) source).verifiedForHold()) return null;
         return timelineFor(source);
     }
 

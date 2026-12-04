@@ -58,8 +58,10 @@ public final class LocalVideoVersion implements Metadata.Entry {
         return true;
     }
 
+    synchronized boolean verifiedForHold() { return !invalid && verified; }
+
     synchronized boolean permitsSamples() {
-        return !invalid && verified && System.nanoTime() - checkedNs < CHECK_TTL_NS;
+        return verifiedForHold() && System.nanoTime() - checkedNs < CHECK_TTL_NS;
     }
 
     @Nullable AssetFileDescriptor open(Context context) {

@@ -77,6 +77,17 @@ public class LocalVideoVersionTest {
         assertEquals(4, timeline.boxesAt(0).length);
     }
 
+    @Test public void staleIdentityCanWaitButCannotAuthorizePlaybackReadiness() {
+        assertFalse(version.verifiedForHold());
+        becomeSelective();
+        assertTrue(version.verify(ORIGINAL, System.nanoTime() - 2_000_000_000L));
+        assertTrue(version.verifiedForHold());
+        assertFalse(timeline.readyForPlayback(0, false));
+        assertSame(FaceTimeline.ALL, timeline.boxesAt(0));
+        version.invalidate();
+        assertFalse(version.verifiedForHold());
+    }
+
     @Test public void outlineSurvivesExpiryBetweenBoxAndMaskPasses() {
         FaceTimeline outline = new FaceTimeline(FaceTimeline.EVERYONE, FaceTimeline.OUTLINE, false, version);
         version.playerOpened(ORIGINAL);
