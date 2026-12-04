@@ -992,6 +992,7 @@ public class Media3PlayerController implements Player.Listener {
         mKeepCodecSuspended = false; // a new player starts with its builder's foreground mode
         mUserVolume = 1f; // a new player starts at full volume
         mLoudnessGain = 1f;
+        applySkipSilence();
         player.addListener(this);
         player.addAnalyticsListener(mOpenPhaseLog);
         player.addAnalyticsListener(mResumeListener);
@@ -1235,6 +1236,29 @@ public class Media3PlayerController implements Player.Listener {
     private PlaybackParameters mHoldBase;
 
     /** The chosen speed - during a press-and-hold boost, the speed it returns to. */
+    /** Saves the choice and applies it to the playing player; every new player reads it in setPlayer. */
+    public void setSkipSilence(boolean on) {
+        MusiclessPrefs.setSkipSilence(mContext, on);
+        applySkipSilence();
+    }
+
+    /**
+     * Never on a live stream: skipping runs playback into the live edge, where there is nothing
+     * left to play, and with music removal on every music-only stretch is silence, so each window
+     * then waits for audio not yet broadcast ("Preparing voices..." again and again).
+     */
+    private void applySkipSilence() {
+        if (mPlayer != null) {
+            mPlayer.setSkipSilenceEnabled(MusiclessPrefs.isSkipSilence(mContext)
+                    && !mPlayer.isCurrentMediaItemLive());
+        }
+    }
+
+    @Override
+    public void onTimelineChanged(androidx.media3.common.Timeline timeline, int reason) {
+        applySkipSilence(); // a stream says it is live once its timeline arrives
+    }
+
     public float getSpeed() {
         if (mHoldBase != null) {
             return mHoldBase.speed;

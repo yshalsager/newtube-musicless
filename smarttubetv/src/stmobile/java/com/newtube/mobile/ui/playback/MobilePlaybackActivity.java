@@ -96,6 +96,7 @@ import com.liskovsoft.smartyoutubetv2.common.app.models.playback.ui.ChatReceiver
 import com.liskovsoft.smartyoutubetv2.common.app.models.playback.ui.OptionCategory;
 import com.liskovsoft.smartyoutubetv2.common.app.models.playback.ui.SeekBarSegment;
 import com.liskovsoft.smartyoutubetv2.common.app.presenters.AppDialogPresenter;
+import com.liskovsoft.smartyoutubetv2.common.app.models.playback.ui.UiOptionItem;
 import com.liskovsoft.smartyoutubetv2.common.app.presenters.ChannelPresenter;
 import com.liskovsoft.smartyoutubetv2.common.app.presenters.PlaybackPresenter;
 import com.liskovsoft.smartyoutubetv2.common.app.presenters.settings.SubtitleSettingsPresenter;
@@ -4079,6 +4080,14 @@ public class MobilePlaybackActivity extends MobileActivity
         // Speed: the native preset sheet; the exhaustive TV dialog nests behind its "More speeds".
         addMenuRow(content, sheet, R.drawable.ic_player_speed, R.string.mobile_player_speed,
                 currentSpeedLabel(), true, this::showSpeedSheet);
+        // Skip silence (NewPipe's "fast-forward during silence"): applies live, no engine restart.
+        boolean skipSilence = com.newtube.mobile.player.MusiclessPrefs.isSkipSilence(this);
+        addMenuRow(content, sheet, R.drawable.ic_player_skip_silence, R.string.mobile_player_skip_silence,
+                stateLabel(skipSilence), false, () -> {
+                    if (mExoPlayerController != null) {
+                        mExoPlayerController.setSkipSilence(!skipSilence);
+                    }
+                });
         if (Helpers.isPictureInPictureSupported(this)) {
             addMenuRow(content, sheet, R.drawable.ic_player_pip, R.string.mobile_player_pip,
                     null, false, this::enterPipFromMenu);
@@ -8405,13 +8414,32 @@ public class MobilePlaybackActivity extends MobileActivity
         return video != null && video.videoId == null && video.isLocal();
     }
 
-    /** NEWTUBE(local-media): a copy of this phone file without its music, made like a download. */
+    /**
+     * NEWTUBE(local-media): a copy of this phone file without its music, made like a download.
+     * An audio file can also lose its silent parts: two choices, the same sheet as other pickers.
+     */
     private void saveWithoutMusic(Video video) {
-        android.net.Uri uri = android.net.Uri.parse(video.localUri);
-        String type = getContentResolver().getType(uri);
+        String type = getContentResolver().getType(android.net.Uri.parse(video.localUri));
+        if (type == null || !type.startsWith("audio/")) {
+            saveWithoutMusic(video, false, false);
+            return;
+        }
+        AppDialogPresenter dialog = AppDialogPresenter.instance(this);
+        dialog.appendSingleButton(UiOptionItem.from(getString(R.string.mobile_save_without_music), optionItem -> {
+            dialog.closeDialog();
+            saveWithoutMusic(video, true, false);
+        }));
+        dialog.appendSingleButton(UiOptionItem.from(getString(R.string.mobile_save_without_music_and_silence), optionItem -> {
+            dialog.closeDialog();
+            saveWithoutMusic(video, true, true);
+        }));
+        dialog.showDialog(getString(R.string.mobile_save_without_music));
+    }
+
+    private void saveWithoutMusic(Video video, boolean audioOnly, boolean skipSilence) {
         String title = video.title != null ? video.title.replaceFirst("\\.[A-Za-z0-9]{2,5}$", "").trim() : "";
         com.newtube.mobile.downloads.MobileDownloadService.enqueue(this, DownloadItem.fromPhone(video.localUri,
-                title.isEmpty() ? "musicless" : title, type != null && type.startsWith("audio/")));
+                title.isEmpty() ? "musicless" : title, audioOnly, skipSilence));
         updateDownloadPill();
     }
 

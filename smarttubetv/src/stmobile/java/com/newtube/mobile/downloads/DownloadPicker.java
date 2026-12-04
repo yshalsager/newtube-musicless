@@ -14,6 +14,7 @@ import com.liskovsoft.smartyoutubetv2.common.app.models.playback.ui.UiOptionItem
 import com.liskovsoft.smartyoutubetv2.common.app.presenters.AppDialogPresenter;
 import com.liskovsoft.youtubeapi.service.YouTubeMediaItemService;
 import com.liskovsoft.smartyoutubetv2.tv.R;
+import com.newtube.mobile.player.MusiclessPrefs;
 import com.newtube.mobile.ui.browse.MobileBrowseActivity;
 import com.newtube.mobile.ui.common.MetaSeparator;
 import com.newtube.mobile.ui.common.MobileSnackbar;
@@ -89,8 +90,12 @@ public final class DownloadPicker {
 
         AppDialogPresenter dialog = AppDialogPresenter.instance(context);
         DownloadRegistry registry = DownloadRegistry.instance(context);
+        // The sheet's "Skip silence" switch (audio only), starting from the player's setting.
+        boolean[] skipSilence = {MusiclessPrefs.isSkipSilence(context)};
+        boolean hasAudioOnly = false;
 
         for (DownloadOption option : options) {
+            hasAudioOnly |= option.isAudioOnly();
             String label = option.isAudioOnly()
                     ? context.getString(R.string.mobile_download_audio_only)
                     : option.qualityLabel;
@@ -98,16 +103,15 @@ public final class DownloadPicker {
             String size = DownloadOptions.formatBytes(option.totalBytes);
             String description = size.isEmpty() ? format : format + MetaSeparator.DOT + size;
 
-            DownloadItem existing = registry.findDone(video.videoId, option.kind);
-            boolean alreadyHere = existing != null && (option.isAudioOnly()
-                    || (existing.qualityLabel != null && existing.qualityLabel.equals(option.qualityLabel)));
-            if (alreadyHere) {
+            // shortcut: the audio row's "already downloaded" follows the switch's starting state;
+            // the tap re-checks with the switch as it is, so no duplicate copy is ever queued.
+            if (alreadyHere(registry, video.videoId, option, skipSilence[0])) {
                 description += MetaSeparator.DOT + context.getString(R.string.mobile_download_already);
             }
 
             dialog.appendSingleButton(UiOptionItem.from(label, description, optionItem -> {
                 dialog.closeDialog();
-                if (alreadyHere) {
+                if (alreadyHere(registry, video.videoId, option, skipSilence[0])) {
                     // NEWTUBE(snackbar): the same file is already on the device - say so rather
                     // than queue a second copy under a "Download started".
                     MobileSnackbar.show(context, context.getString(R.string.mobile_download_already_here),
@@ -115,7 +119,7 @@ public final class DownloadPicker {
                     return;
                 }
                 DownloadItem item = DownloadItem.create(video.videoId, title != null ? title : video.videoId,
-                        author, thumb, option);
+                        author, thumb, option, skipSilence[0]);
                 MobileDownloadService.enqueue(context, item);
                 // NEWTUBE(snackbar): confirm with the size, and a way to the Downloads tab.
                 String started = size.isEmpty()
@@ -127,7 +131,19 @@ public final class DownloadPicker {
             }));
         }
 
+        if (hasAudioOnly) {
+            dialog.appendSingleSwitch(UiOptionItem.from(context.getString(R.string.mobile_player_skip_silence),
+                    context.getString(R.string.mobile_download_skip_silence_summary),
+                    optionItem -> skipSilence[0] = optionItem.isSelected(), skipSilence[0]));
+        }
+
         dialog.showDialog(context.getString(R.string.dialog_download));
+    }
+
+    private static boolean alreadyHere(DownloadRegistry registry, String videoId, DownloadOption option, boolean skipSilence) {
+        DownloadItem existing = registry.findDone(videoId, option.kind, option.isAudioOnly() && skipSilence);
+        return existing != null && (option.isAudioOnly()
+                || (existing.qualityLabel != null && existing.qualityLabel.equals(option.qualityLabel)));
     }
 
     /**

@@ -77,9 +77,7 @@ final class DownloadJob {
                 if (mItem.cancelRequested) {
                     throw new StreamFetcher.CancelledException();
                 }
-                File audio = removeMusic(audioSource, voicesPart);
-                mItem.voicesOnly = audio != audioSource;
-                publish(source(videoPart), source(audio));
+                publish(source(videoPart), source(processAudio(audioSource, voicesPart)));
             }
             mItem.state = DownloadItem.STATE_DONE;
             mItem.error = null;
@@ -90,8 +88,8 @@ final class DownloadJob {
             mRegistry.remove(mItem);
             return;
         } catch (MusiclessFile.Failure e) {
-            Log.w(TAG, "music removal failed: " + e);
-            fail(mContext.getString(R.string.mobile_download_error_music));
+            Log.w(TAG, "audio processing failed: " + e);
+            fail(mContext.getString(mItem.voicesOnly ? R.string.mobile_download_error_music : R.string.mobile_download_error_audio));
         } catch (SourceUnreadable e) {
             Log.w(TAG, "phone file unreadable: " + e);
             fail(mContext.getString(R.string.mobile_save_source_unreadable));
@@ -312,15 +310,17 @@ final class DownloadJob {
     }
 
     /**
-     * With "Remove music" on, the saved file keeps only the voices, so it plays without music in
-     * the gallery and other apps too. The fetched part stays untouched for a retry.
+     * With "Remove music" on, the saved file keeps only the voices, and with "Skip silence" (audio
+     * only) it loses its silent parts, so it plays that way in the gallery and other apps too.
+     * The fetched part stays untouched for a retry.
      */
     @Nullable
-    private File removeMusic(@Nullable File audioPart, @Nullable File voicesPart) throws IOException {
-        if (audioPart == null || !MusiclessPrefs.isOn(mContext)) {
+    private File processAudio(@Nullable File audioPart, @Nullable File voicesPart) throws IOException {
+        mItem.voicesOnly = audioPart != null && MusiclessPrefs.isOn(mContext);
+        if (audioPart == null || !mItem.voicesOnly && !mItem.skipSilence) {
             return audioPart;
         }
-        separate(MusiclessFile.Source.of(audioPart), voicesPart);
+        process(MusiclessFile.Source.of(audioPart), voicesPart);
         return voicesPart;
     }
 
@@ -337,8 +337,8 @@ final class DownloadJob {
         }
         MusiclessFile.Source source = MusiclessFile.Source.of(mContext, uri);
         saveFrame(uri);
-        separate(source, voicesPart);
         mItem.voicesOnly = true;
+        process(source, voicesPart);
         publish(mItem.isAudioOnly() ? null : source, MusiclessFile.Source.of(voicesPart));
     }
 
@@ -382,12 +382,12 @@ final class DownloadJob {
         return file != null ? MusiclessFile.Source.of(file) : null;
     }
 
-    private void separate(MusiclessFile.Source source, File voicesPart) throws IOException {
+    private void process(MusiclessFile.Source source, File voicesPart) throws IOException {
         mItem.state = DownloadItem.STATE_PROCESSING;
         mRegistry.notifyChanged();
         mListener.onProgress(mItem);
         try {
-            MusiclessFile.removeMusic(mContext, source, voicesPart, percent -> {
+            MusiclessFile.process(mContext, source, voicesPart, mItem.voicesOnly, mItem.skipSilence, percent -> {
                 if (percent != mItem.musicPercent) {
                     // At most ~100 changes, so no throttle: a skipped 0% would leave "Finishing…" up.
                     mItem.musicPercent = percent;
@@ -414,6 +414,7 @@ final class DownloadJob {
         mListener.onProgress(mItem);
 
         String title = mItem.isFromPhone() ? mItem.title + " (musicless)" : mItem.title;
+        if (mItem.skipSilence) title += " (no silence)";
         String fileName = DownloadOptions.fileNameFor(title, mItem.videoId, mItem.isAudioOnly() ? "m4a" : "mp4");
         DownloadStorage.Target target = mStorage.create(fileName, mItem.isAudioOnly());
         MediaMuxer muxer = null;
@@ -447,10 +448,11 @@ final class DownloadJob {
         }
     }
 
-    /** One copy per video and kind: a re-download replaces the earlier file. */
+    /** One copy per video, kind and silence: a re-download replaces the earlier file. */
     private void retirePreviousCopies() {
         for (DownloadItem other : mRegistry.items()) {
-            if (other != mItem && other.isDone() && other.videoId.equals(mItem.videoId) && other.kind == mItem.kind) {
+            if (other != mItem && other.isDone() && other.videoId.equals(mItem.videoId) && other.kind == mItem.kind
+                    && other.skipSilence == mItem.skipSilence) {
                 mStorage.delete(other.outputUri);
                 if (other.thumbPath != null) {
                     //noinspection ResultOfMethodCallIgnored

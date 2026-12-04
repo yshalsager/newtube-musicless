@@ -16,7 +16,10 @@ final class MusiclessAudioSink extends ForwardingAudioSink {
     private final MusiclessAudioProcessor processor;
     private Format inputFormat, pendingFormat;
     private int bufferSize;
-    private ByteBuffer output = AudioProcessor.EMPTY_BUFFER;
+    /** Separated windows run to seconds; output is the slice of window handed to the sink next. */
+    private ByteBuffer window = AudioProcessor.EMPTY_BUFFER, output = AudioProcessor.EMPTY_BUFFER;
+    /** SilenceSkippingAudioProcessor rescans all remaining input per ~10 ms step: an 11 s buffer costs seconds. */
+    static final int SLICE_BYTES = MusiclessDsp.RATE / 50 * 4;
     private long startUs = C.TIME_UNSET, outputFrames, outputTimeUs;
     private boolean draining, discontinuity;
     private long inputFrames;
@@ -47,10 +50,11 @@ final class MusiclessAudioSink extends ForwardingAudioSink {
         long now = System.nanoTime();
         // After an underrun DefaultAudioSink can report no pending data for ~10 s while it plays normally;
         // vocals waiting for a full track mean playback is running, so only nothing-to-write is a hold.
-        boolean started = outputFrames > output.remaining() / 4;
+        int unwritten = unwrittenBytes();
+        boolean started = outputFrames > unwritten / 4;
         boolean starved = !super.hasPendingData() && (started
-                ? !output.hasRemaining() && processor.hasPendingData()
-                : output.hasRemaining() || processor.hasPendingData());
+                ? unwritten == 0 && processor.hasPendingData()
+                : unwritten > 0 || processor.hasPendingData());
         if (starved && hold.since < 0 && !hold.holding) processor.beginHold();
         if (!hold.update(starved, now)) return;
         if (hold.holding) {
@@ -172,15 +176,22 @@ final class MusiclessAudioSink extends ForwardingAudioSink {
     private boolean drain() throws InitializationException, WriteException {
         while (true) {
             if (!output.hasRemaining()) {
-                output = processor.getOutput();
-                if (!output.hasRemaining()) { updateHold(); return true; }
-                outputTimeUs = startUs + outputFrames * 1000000L / MusiclessDsp.RATE;
-                outputFrames += output.remaining() / 4;
+                if (!window.hasRemaining()) {
+                    window = processor.getOutput();
+                    if (!window.hasRemaining()) { updateHold(); return true; }
+                    outputFrames += window.remaining() / 4;
+                }
+                outputTimeUs = startUs + (outputFrames - window.remaining() / 4) * 1000000L / MusiclessDsp.RATE;
+                output = window.duplicate().order(window.order());
+                output.limit(output.position() + Math.min(window.remaining(), SLICE_BYTES));
+                window.position(output.limit());
             }
             if (!super.handleBuffer(output, outputTimeUs, 1)) { updateHold(); return false; }
             updateHold();
         }
     }
+
+    private int unwrittenBytes() { return output.remaining() + window.remaining(); }
 
     @Override public void playToEndOfStream() throws WriteException {
         if (!draining) { processor.queueEndOfStream(); draining = true; }
@@ -216,11 +227,11 @@ final class MusiclessAudioSink extends ForwardingAudioSink {
         }
         // Stream-read EOF can precede playToEndOfStream: keep ALL unwritten vocals on the audio clock.
         updateHold();
-        return output.hasRemaining() || processor.hasPendingData() || super.hasPendingData();
+        return unwrittenBytes() > 0 || processor.hasPendingData() || super.hasPendingData();
     }
 
     @Override public boolean isEnded() {
-        return draining && !output.hasRemaining() && processor.isEnded() && super.isEnded();
+        return draining && unwrittenBytes() == 0 && processor.isEnded() && super.isEnded();
     }
 
     @Override public void flush() {
@@ -228,7 +239,7 @@ final class MusiclessAudioSink extends ForwardingAudioSink {
         clearHold(); holdReason = startUs == C.TIME_UNSET ? "start" : "seek";
         super.flush();
         processor.flush();
-        output = AudioProcessor.EMPTY_BUFFER;
+        window = output = AudioProcessor.EMPTY_BUFFER;
         startUs = C.TIME_UNSET; outputFrames = inputFrames = 0;
         draining = discontinuity = false; inputBuffer = null;
         deferredInit = null; deferredWrite = null;
@@ -238,7 +249,7 @@ final class MusiclessAudioSink extends ForwardingAudioSink {
         clearHold(); holdReason = "start";
         super.reset(); processor.reset();
         inputFormat = pendingFormat = null;
-        output = AudioProcessor.EMPTY_BUFFER;
+        window = output = AudioProcessor.EMPTY_BUFFER;
         startUs = C.TIME_UNSET; outputFrames = inputFrames = 0;
         draining = discontinuity = false; inputBuffer = null;
         deferredInit = null; deferredWrite = null;

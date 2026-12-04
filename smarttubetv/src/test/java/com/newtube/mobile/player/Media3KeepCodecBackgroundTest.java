@@ -59,6 +59,7 @@ public class Media3KeepCodecBackgroundTest {
                     switch (method.getName()) {
                         case "getPlaybackState": return state;
                         case "setForegroundMode": foregroundCalls.add((Boolean) args[0]); return null;
+                        case "setSkipSilenceEnabled":
                         case "addListener":
                         case "addAnalyticsListener": return null;
                         case "getPlayWhenReady": return true;

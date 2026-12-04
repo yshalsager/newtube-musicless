@@ -21,7 +21,7 @@ import org.robolectric.annotation.ConscryptMode;
 public class DownloadItemPhoneTest {
     @Test
     public void phoneEntryKeepsItsSourceThroughJson() throws Exception {
-        DownloadItem item = DownloadItem.fromPhone("content://media/external/audio/media/7", "Lecture", true);
+        DownloadItem item = DownloadItem.fromPhone("content://media/external/audio/media/7", "Lecture", true, false);
 
         DownloadItem back = DownloadItem.fromJson(item.toJson());
 
@@ -31,12 +31,26 @@ public class DownloadItemPhoneTest {
         assertTrue(back.videoId.startsWith("local:"));
     }
 
+    /** "Skip silence" is kept for audio-only copies, and a copy with it is a separate download. */
+    @Test
+    public void skipSilenceIsItsOwnAudioCopy() throws Exception {
+        DownloadItem audio = DownloadItem.fromPhone("content://media/external/audio/media/8", "Talk", true, true);
+        assertTrue(DownloadItem.fromJson(audio.toJson()).skipSilence);
+        assertFalse(DownloadItem.fromPhone("content://media/external/video/media/9", "Talk", false, true).skipSilence);
+
+        DownloadRegistry registry = DownloadRegistry.instance(RuntimeEnvironment.getApplication());
+        audio.state = DownloadItem.STATE_DONE;
+        registry.add(audio);
+        assertEquals(audio, registry.findDone(audio.videoId, DownloadOption.KIND_AUDIO, true));
+        assertNull(registry.findDone(audio.videoId, DownloadOption.KIND_AUDIO));
+    }
+
     /** The button on a phone file shows a running save over an older finished copy. */
     @Test
     public void runningSaveWinsOverAFinishedCopy() {
         DownloadRegistry registry = DownloadRegistry.instance(RuntimeEnvironment.getApplication());
         String source = "content://media/external/video/media/41";
-        DownloadItem old = DownloadItem.fromPhone(source, "Talk", false);
+        DownloadItem old = DownloadItem.fromPhone(source, "Talk", false, false);
         old.state = DownloadItem.STATE_DONE;
         old.outputUri = "content://media/external/video/media/42";
         registry.add(old);
@@ -44,7 +58,7 @@ public class DownloadItemPhoneTest {
         assertEquals(old, registry.findForPhoneFile(source));
         assertEquals(old, registry.findForPhoneFile(old.outputUri));
 
-        DownloadItem again = DownloadItem.fromPhone(source, "Talk", false);
+        DownloadItem again = DownloadItem.fromPhone(source, "Talk", false, false);
         again.state = DownloadItem.STATE_PROCESSING;
         registry.add(again);
 

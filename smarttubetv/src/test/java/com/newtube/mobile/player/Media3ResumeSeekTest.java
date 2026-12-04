@@ -85,6 +85,7 @@ public class Media3ResumeSeekTest {
                         case "getPlaybackState": return Player.STATE_BUFFERING;
                         case "getPlayWhenReady": return true;
                         case "getMediaItemCount": return 0;
+                        case "setSkipSilenceEnabled":
                         case "addListener":
                         case "addAnalyticsListener": return null;
                         default: throw new AssertionError("Unexpected player call: " + method.getName());
