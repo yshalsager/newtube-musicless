@@ -4,7 +4,19 @@ import android.content.Context;
 
 import androidx.annotation.NonNull;
 
+import android.graphics.Bitmap;
+
+import com.bumptech.glide.Glide;
 import com.bumptech.glide.GlideBuilder;
+import com.bumptech.glide.Registry;
+import com.bumptech.glide.load.engine.bitmap_recycle.BitmapPool;
+import com.bumptech.glide.load.resource.bitmap.ByteBufferBitmapDecoder;
+import com.bumptech.glide.load.resource.bitmap.Downsampler;
+import com.bumptech.glide.load.resource.bitmap.StreamBitmapDecoder;
+import com.newtube.mobile.modesty.Thumbnails;
+
+import java.io.InputStream;
+import java.nio.ByteBuffer;
 import com.bumptech.glide.annotation.GlideModule;
 import com.bumptech.glide.load.engine.cache.MemorySizeCalculator;
 import com.bumptech.glide.load.engine.executor.GlideExecutor;
@@ -56,6 +68,19 @@ public final class NewTubeGlideModule extends AppGlideModule {
         // is dropped on onTrimMemory like before.
         builder.setMemorySizeCalculator(new MemorySizeCalculator.Builder(context)
                 .setMemoryCacheScreens(MEMORY_CACHE_SCREENS));
+    }
+
+    /** Cover people: decoded pictures go through the same checks as video frames while it's on. */
+    @Override
+    public void registerComponents(@NonNull Context context, @NonNull Glide glide, @NonNull Registry registry) {
+        BitmapPool pool = glide.getBitmapPool();
+        Downsampler downsampler = new Downsampler(registry.getImageHeaderParsers(),
+                context.getResources().getDisplayMetrics(), pool, glide.getArrayPool());
+        // Ahead of every bucket: the WebP library's decoders (YouTube's thumbnails) are prepended there too.
+        registry.prepend(ByteBuffer.class, Bitmap.class,
+                Thumbnails.decoder(context, new ByteBufferBitmapDecoder(downsampler), pool));
+        registry.prepend(InputStream.class, Bitmap.class,
+                Thumbnails.decoder(context, new StreamBitmapDecoder(downsampler, glide.getArrayPool()), pool));
     }
 
     private static final float MEMORY_CACHE_SCREENS = 3;

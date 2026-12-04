@@ -497,7 +497,7 @@ public class MobileBrowseActivity extends MobileActivity
         // session SurfaceTexture. Without this, releasing a fully-minimized drag briefly reveals
         // the card's black background/next decoder frame and reads as a small refresh.
         Bitmap entryStill = MiniPlayerBridge.takeMiniEntryStill();
-        if (entryStill != null) {
+        if (entryStill != null && !com.newtube.mobile.modesty.ModestyFilter.isOn(this)) {
             mMiniFreeze.setImageBitmap(entryStill);
             mMiniFreeze.setVisibility(View.VISIBLE);
         }
@@ -605,6 +605,7 @@ public class MobileBrowseActivity extends MobileActivity
                                         + " view=" + textureView.getWidth() + "x" + textureView.getHeight());
                     }
                     if (session != null && texture != session) {
+                        com.newtube.mobile.modesty.ModestyFilter.attachConsumer(textureView);
                         textureView.setSurfaceTexture(session);
                         texture.release(); // the view-created texture is never used
                     }
@@ -629,6 +630,7 @@ public class MobileBrowseActivity extends MobileActivity
 
                 @Override
                 public void onSurfaceTextureUpdated(SurfaceTexture texture) {
+                    if (!com.newtube.mobile.modesty.ModestyFilter.consumerUpdated(textureView, texture.getTimestamp())) return;
                     // First live frame in the card: lift the freeze frame.
                     if (mMiniFreeze != null && mMiniFreeze.getVisibility() == View.VISIBLE) {
                         if (BuildConfig.DEBUG) {
@@ -665,7 +667,7 @@ public class MobileBrowseActivity extends MobileActivity
         Utils.removeCallbacks(mMiniPlayerTick);
         if (mMiniTexture != null && mMiniTexture.getParent() != null) {
             if (mMiniTexture.isAvailable() && MiniPlayerBridge.isActive()) {
-                Bitmap still = mMiniTexture.getBitmap();
+                Bitmap still = com.newtube.mobile.modesty.ModestyFilter.isOn(this) ? null : mMiniTexture.getBitmap();
                 if (still != null) {
                     // Cover the card while detached AND hand the frame to the expanding player,
                     // which shows it over its own video box until the texture paints there.
@@ -1935,6 +1937,7 @@ public class MobileBrowseActivity extends MobileActivity
             if (avatarUrl != null && !avatarUrl.isEmpty()) {
                 com.bumptech.glide.Glide.with(this)
                         .load(avatarUrl)
+                        .signature(com.newtube.mobile.modesty.Thumbnails.signature(this))
                         .circleCrop()
                         .placeholder(R.drawable.ic_mobile_account)
                         .into(mYouAvatar);

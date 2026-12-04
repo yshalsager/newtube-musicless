@@ -215,7 +215,10 @@ public final class MobileMiniPlayerController {
         mTextureHasFrame = false;
 
         Bitmap entryStill = MiniPlayerBridge.takeMiniEntryStill();
-        if (entryStill != null) {
+        if (com.newtube.mobile.modesty.ModestyFilter.isOn(mActivity)) {
+            mFreeze.setImageDrawable(null);
+            mFreeze.setVisibility(View.GONE);
+        } else if (entryStill != null) {
             mFreeze.setImageBitmap(entryStill);
             mFreeze.setVisibility(View.VISIBLE);
         }
@@ -309,7 +312,8 @@ public final class MobileMiniPlayerController {
         publishBounds();
 
         if (mTexture != null && mTexture.getParent() != null) {
-            if (mTexture.isAvailable() && MiniPlayerBridge.isActive()) {
+            if (mTexture.isAvailable() && MiniPlayerBridge.isActive()
+                    && !com.newtube.mobile.modesty.ModestyFilter.isOn(mActivity)) {
                 Bitmap still = mTexture.getBitmap();
                 if (still != null) {
                     mFreeze.setImageBitmap(still);
@@ -359,6 +363,7 @@ public final class MobileMiniPlayerController {
                 public void onSurfaceTextureAvailable(SurfaceTexture created, int width, int height) {
                     SurfaceTexture session = MiniPlayerBridge.getSessionTexture();
                     if (session != null && created != session) {
+                        com.newtube.mobile.modesty.ModestyFilter.attachConsumer(texture);
                         texture.setSurfaceTexture(session);
                         created.release();
                     }
@@ -376,7 +381,8 @@ public final class MobileMiniPlayerController {
                 }
 
                 @Override
-                public void onSurfaceTextureUpdated(SurfaceTexture texture) {
+                public void onSurfaceTextureUpdated(SurfaceTexture updated) {
+                    if (!com.newtube.mobile.modesty.ModestyFilter.consumerUpdated(texture, updated.getTimestamp())) return;
                     mTextureHasFrame = true;
                     hideFreezeWhenReady();
                 }

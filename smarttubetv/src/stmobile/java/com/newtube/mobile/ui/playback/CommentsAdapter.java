@@ -486,6 +486,7 @@ final class CommentsAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder
         }
         Glide.with(context)
                 .load(url)
+                .signature(com.newtube.mobile.modesty.Thumbnails.signature(context))
                 .override(sizePx)
                 .circleCrop()
                 .placeholder(R.drawable.ic_watch_channel_placeholder)

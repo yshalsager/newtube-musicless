@@ -8,6 +8,9 @@ import android.content.Context;
 import android.content.ContextWrapper;
 import android.content.Intent;
 import android.content.IntentFilter;
+import android.content.SharedPreferences;
+
+import com.newtube.mobile.modesty.ModestyFilter;
 import android.graphics.Bitmap;
 import android.os.Binder;
 import android.os.IBinder;
@@ -89,6 +92,10 @@ public class MobilePlaybackService extends Service {
     private Player mNotificationPlayer;
     private Player.Listener mSessionSyncListener;
     private boolean mIsForeground;
+    private final SharedPreferences.OnSharedPreferenceChangeListener mCoverListener = (prefs, key) -> {
+        syncSession();
+        if (mNotificationManager != null) mNotificationManager.invalidate();
+    };
     /**
      * A new player is being attached over an old one: the old notification's cancel callback must
      * not stopForeground/stopSelf, or the new player's first ongoing notification would call
@@ -471,7 +478,14 @@ public class MobilePlaybackService extends Service {
     }
 
     @Override
+    public void onCreate() {
+        super.onCreate();
+        ModestyFilter.addSettingsListener(this, mCoverListener);
+    }
+
+    @Override
     public void onDestroy() {
+        ModestyFilter.removeSettingsListener(this, mCoverListener);
         releaseInternal(true);
         super.onDestroy();
     }
@@ -520,10 +534,10 @@ public class MobilePlaybackService extends Service {
         builder.putString(MediaMetadataCompat.METADATA_KEY_ARTIST, video.getAuthor());
         builder.putString(MediaMetadataCompat.METADATA_KEY_DISPLAY_SUBTITLE,
                 Helpers.toString(video.getSecondTitleFull()));
-        builder.putString(MediaMetadataCompat.METADATA_KEY_ALBUM_ART_URI, video.getCardImageUrl());
-        Bitmap art = mArtwork.get(artworkUrl(video));
-        if (art != null) {
-            builder.putBitmap(MediaMetadataCompat.METADATA_KEY_ALBUM_ART, art);
+        if (!com.newtube.mobile.modesty.ModestyFilter.isOn(this)) {
+            builder.putString(MediaMetadataCompat.METADATA_KEY_ALBUM_ART_URI, video.getCardImageUrl());
+            Bitmap art = mArtwork.get(artworkUrl(video));
+            if (art != null) builder.putBitmap(MediaMetadataCompat.METADATA_KEY_ALBUM_ART, art);
         }
         // Duration for the lock-screen / media-control scrubber. The player returns C.TIME_UNSET
         // (negative) until the timeline is known, so only publish a real positive duration.
@@ -540,7 +554,7 @@ public class MobilePlaybackService extends Service {
         Video video = mPresenter != null ? mPresenter.getVideo() : null;
         String url = artworkUrl(video);
 
-        if (TextUtils.isEmpty(url)) {
+        if (com.newtube.mobile.modesty.ModestyFilter.isOn(this) || TextUtils.isEmpty(url)) {
             mArtwork.clear();
             if (mArtTarget != null) {
                 Glide.with(getApplicationContext()).clear(mArtTarget);
@@ -573,7 +587,8 @@ public class MobilePlaybackService extends Service {
             @Override
             public void onResourceReady(Bitmap resource, @Nullable Transition<? super Bitmap> transition) {
                 Video selectedVideo = mPresenter != null ? mPresenter.getVideo() : null;
-                if (mArtwork.complete(request, artworkUrl(selectedVideo), resource)) {
+                if (!com.newtube.mobile.modesty.ModestyFilter.isOn(MobilePlaybackService.this)
+                        && mArtwork.complete(request, artworkUrl(selectedVideo), resource)) {
                     // Artwork can arrive after the last player event. Publish it to the lock screen
                     // now, with the same video identity check used by the notification cache.
                     if (mMediaSession != null) {
@@ -596,6 +611,7 @@ public class MobilePlaybackService extends Service {
         Glide.with(getApplicationContext())
                 .asBitmap()
                 .load(url)
+                .signature(com.newtube.mobile.modesty.Thumbnails.signature(getApplicationContext()))
                 .override(ART_SIZE_PX, ART_SIZE_PX)
                 .into(mArtTarget);
 

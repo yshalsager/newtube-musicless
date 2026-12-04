@@ -121,7 +121,7 @@ public final class AccountsSheet {
 
         String avatarUrl = account.getAvatarImageUrl();
         if (avatarUrl != null && !avatarUrl.isEmpty()) {
-            Glide.with(activity).load(avatarUrl).circleCrop()
+            Glide.with(activity).load(avatarUrl).signature(com.newtube.mobile.modesty.Thumbnails.signature(activity)).circleCrop()
                     .placeholder(R.drawable.ic_mobile_account).into(avatarView);
         } else {
             avatarView.setImageResource(R.drawable.ic_mobile_account);

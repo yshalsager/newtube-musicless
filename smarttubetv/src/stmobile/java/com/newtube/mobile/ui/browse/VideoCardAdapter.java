@@ -386,6 +386,7 @@ public class VideoCardAdapter extends ListAdapter<Video, RecyclerView.ViewHolder
             int w = thumbWidth(context);
             return glide
                     .load(thumbnailUrl(context, video))
+                    .signature(com.newtube.mobile.modesty.Thumbnails.signature(context))
                     .diskCacheStrategy(DiskCacheStrategy.ALL)
                     .format(DecodeFormat.PREFER_RGB_565)
                     .override(w, sThumbH)
@@ -422,6 +423,7 @@ public class VideoCardAdapter extends ListAdapter<Video, RecyclerView.ViewHolder
             if (fallbackUrl != null && !fallbackUrl.equals(thumbnailUrl)) {
                 request = request.error(Glide.with(context)
                         .load(fallbackUrl)
+                        .signature(com.newtube.mobile.modesty.Thumbnails.signature(context))
                         .format(DecodeFormat.PREFER_RGB_565)
                         .override(w, sThumbH)
                         .centerCrop());
@@ -496,6 +498,7 @@ public class VideoCardAdapter extends ListAdapter<Video, RecyclerView.ViewHolder
             mBoundAvatarUrl = url;
             Glide.with(context)
                     .load(url)
+                    .signature(com.newtube.mobile.modesty.Thumbnails.signature(context))
                     .override(size)
                     .circleCrop()
                     .placeholder(R.drawable.bg_card_avatar_placeholder)
@@ -577,6 +580,7 @@ public class VideoCardAdapter extends ListAdapter<Video, RecyclerView.ViewHolder
 
             Glide.with(itemView.getContext())
                     .load(video.getCardImageUrl())
+                    .signature(com.newtube.mobile.modesty.Thumbnails.signature(itemView.getContext()))
                     .circleCrop()
                     .placeholder(R.drawable.ic_watch_channel_placeholder)
                     .error(R.drawable.ic_watch_channel_placeholder)

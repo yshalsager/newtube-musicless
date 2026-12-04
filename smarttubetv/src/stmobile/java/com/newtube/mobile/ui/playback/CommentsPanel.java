@@ -588,6 +588,12 @@ final class CommentsPanel implements CommentsAdapter.Listener, CommentsPanelLayo
         mHost.onCommentsPanelShown(true);
     }
 
+    /** Cover settings changed: bind the comments again so their avatars load under the new ones. */
+    void redrawPictures() {
+        mListAdapter.notifyDataSetChanged();
+        mRepliesAdapter.notifyDataSetChanged();
+    }
+
     void close() {
         dismissSortMenu(false);
         mLayout.close();

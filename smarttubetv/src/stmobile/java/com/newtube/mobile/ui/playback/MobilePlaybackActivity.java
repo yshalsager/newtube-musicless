@@ -286,6 +286,8 @@ public class MobilePlaybackActivity extends MobileActivity
     private View mWatchCommentsEntry;
     private TextView mWatchCommentsCount;
     private CommentsPanel mCommentsPanel;
+    /** The channel avatar's URL, to load it again when Cover settings change. */
+    @Nullable private String mChannelIconUrl;
     /** NEWTUBE(comments-panel): best effort, a little after the video starts, so the panel opens full. */
     private static final long COMMENTS_PREFETCH_DELAY_MS = 2_000;
     private final Runnable mPrefetchComments = this::prefetchComments;
@@ -373,6 +375,7 @@ public class MobilePlaybackActivity extends MobileActivity
     private Media3PlayerInitializer mPlayerInitializer;
     /** The Remove music setting the current player was built with. */
     private boolean mMusiclessOn;
+    private int mCoverSettings;
     private Media3PlayerController mExoPlayerController;
     private ExoPlayer mPlayer;
     // NEWTUBE(bench): position/seek evidence for the in-app source benchmark; null unless
@@ -1242,6 +1245,7 @@ public class MobilePlaybackActivity extends MobileActivity
 
         mMusiclessGate.reset();
         mMusiclessOn = com.newtube.mobile.player.MusiclessPrefs.isOn(this);
+        mCoverSettings = com.newtube.mobile.modesty.ModestyFilter.settingsKey(this);
         mMusiclessListening = true;
         com.newtube.mobile.player.MusiclessHold.addListener(mMusiclessHoldListener);
         com.newtube.mobile.player.MusiclessModels.get(this).addListener(mMusiclessModelListener);
@@ -1312,7 +1316,7 @@ public class MobilePlaybackActivity extends MobileActivity
         // session-long Surface to each new player instance. On the very first open the texture
         // may not exist yet - the SurfaceTextureListener attaches it on availability.
         if (mSessionSurface != null) {
-            mPlayer.setVideoSurface(mSessionSurface);
+            mPlayer.setVideoSurface(com.newtube.mobile.modesty.ModestyFilter.surfaceFor(this, mPlayer, mSessionSurface));
         }
         // The stock black shutter only lifts on a "rendered first frame" event tied to
         // PlayerView-owned surfaces; with the external surface it would sit over the loading
@@ -1468,8 +1472,9 @@ public class MobilePlaybackActivity extends MobileActivity
     protected void onResume() {
         super.onResume();
 
-        // Remove music changed in Settings: the audio sink is built with the player, so rebuild it.
-        if (mPlayer != null && mMusiclessOn != com.newtube.mobile.player.MusiclessPrefs.isOn(this)) {
+        // Settings can change the audio sink or video surface while this player is away.
+        if (mPlayer != null && (mMusiclessOn != com.newtube.mobile.player.MusiclessPrefs.isOn(this)
+                || mCoverSettings != com.newtube.mobile.modesty.ModestyFilter.settingsKey(this))) {
             restartEngine();
         }
 
@@ -4066,6 +4071,22 @@ public class MobilePlaybackActivity extends MobileActivity
                     com.newtube.mobile.player.MusiclessPrefs.setOn(this, !musicless);
                     restartEngine();
                 });
+        // Prototype: cover people (everyone / women / men), how, and indecent scenes.
+        int coverWho = com.newtube.mobile.modesty.ModestyFilter.who(this);
+        addMenuRow(content, sheet, R.drawable.ic_player_cover_faces, R.string.mobile_player_cover_faces,
+                coverFacesLabel(coverWho), true, this::showCoverFacesSheet);
+        if (coverWho != com.newtube.mobile.modesty.ModestyFilter.OFF) {
+            addMenuRow(content, sheet, R.drawable.ic_player_cover_faces, R.string.mobile_player_cover_style,
+                    getString(COVER_STYLE_LABELS[com.newtube.mobile.modesty.ModestyFilter.style(this)]), true,
+                    this::showCoverStyleSheet);
+        }
+        boolean coverNsfw = com.newtube.mobile.modesty.ModestyFilter.nsfw(this);
+        addMenuRow(content, sheet, R.drawable.ic_player_cover_faces, R.string.mobile_player_cover_nsfw,
+                stateLabel(coverNsfw), false, () -> {
+                    com.newtube.mobile.modesty.ModestyFilter.setNsfw(this, !coverNsfw);
+                    restartEngine();
+                    checkCoverChanged();
+                });
         // Audio track, like YouTube: only on videos that ship more than one language (dubs).
         List<AudioTrackChoices.Choice> audioChoices = audioTrackChoices();
         if (audioChoices.size() > 1) {
@@ -4871,13 +4892,15 @@ public class MobilePlaybackActivity extends MobileActivity
                 // Very first availability: adopt this texture for the whole session.
                 mSessionTexture = texture;
                 mSessionSurface = new Surface(texture);
+                com.newtube.mobile.modesty.ModestyFilter.attachConsumer(mVideoTexture);
                 if (mPlayer != null) {
-                    mPlayer.setVideoSurface(mSessionSurface);
+                    mPlayer.setVideoSurface(com.newtube.mobile.modesty.ModestyFilter.surfaceFor(MobilePlaybackActivity.this, mPlayer, mSessionSurface));
                 }
             } else if (texture != mSessionTexture) {
                 // The view re-created its texture (re-attach after mini / return from background):
                 // swap the session texture back in. The codec kept decoding into it all along, so
                 // the live stream shows within a frame or two. The fresh texture is discarded.
+                com.newtube.mobile.modesty.ModestyFilter.attachConsumer(mVideoTexture);
                 mVideoTexture.setSurfaceTexture(mSessionTexture);
                 texture.release();
             }
@@ -4901,6 +4924,7 @@ public class MobilePlaybackActivity extends MobileActivity
 
         @Override
         public void onSurfaceTextureUpdated(SurfaceTexture texture) {
+            if (!com.newtube.mobile.modesty.ModestyFilter.consumerUpdated(mVideoTexture, texture.getTimestamp())) return;
             mLastTextureFrameRealtimeMs = android.os.SystemClock.elapsedRealtime();
             // NEWTUBE(still-lift): this open's first frame reached the texture before READY.
             if (maybeLiftStillAtFrame()) {
@@ -5088,6 +5112,7 @@ public class MobilePlaybackActivity extends MobileActivity
         boolean match = tapped != null && videoId.equals(mTappedStillVideoId);
         mTappedStill = null;
         mTappedStillVideoId = null;
+        if (com.newtube.mobile.modesty.ModestyFilter.isOn(this)) return null;
         if (match) {
             return new android.graphics.drawable.BitmapDrawable(getResources(), tapped);
         }
@@ -5146,6 +5171,7 @@ public class MobilePlaybackActivity extends MobileActivity
                     R.dimen.mobile_watch_related_thumb_width));
             Glide.with(getApplicationContext())
                     .load(thumb)
+                    .signature(com.newtube.mobile.modesty.Thumbnails.signature(getApplicationContext()))
                     .onlyRetrieveFromCache(true)
                     .diskCacheStrategy(DiskCacheStrategy.ALL)
                     .format(DecodeFormat.PREFER_RGB_565)
@@ -5154,6 +5180,7 @@ public class MobilePlaybackActivity extends MobileActivity
                     .placeholder(seed) // Glide would otherwise clear the seed while it loads
                     .error(Glide.with(getApplicationContext())
                             .load(narrow)
+                            .signature(com.newtube.mobile.modesty.Thumbnails.signature(getApplicationContext()))
                             .onlyRetrieveFromCache(true)
                             .diskCacheStrategy(DiskCacheStrategy.ALL)
                             .format(DecodeFormat.PREFER_RGB_565)
@@ -5221,7 +5248,7 @@ public class MobilePlaybackActivity extends MobileActivity
 
     /** Mini hand-off: show a captured frame while the re-parented texture paints (1-2 frames). */
     private void showHandoffStill(Bitmap frame) {
-        if (mVideoStill == null || frame == null) {
+        if (mVideoStill == null || frame == null || com.newtube.mobile.modesty.ModestyFilter.isOn(this)) {
             return;
         }
         mStillAwaitReady = false;
@@ -5311,6 +5338,7 @@ public class MobilePlaybackActivity extends MobileActivity
     }
 
     private void releaseSessionTexture() {
+        com.newtube.mobile.modesty.ModestyFilter.releaseRenderer(); // it draws into the session surface
         if (mSessionSurface != null) {
             mSessionSurface.release();
             mSessionSurface = null;
@@ -6263,7 +6291,8 @@ public class MobilePlaybackActivity extends MobileActivity
         // can feed only one GL consumer at a time). The codec keeps decoding into the briefly
         // consumer-less texture - audio and playback never hiccup - and the card picks the live
         // stream up without any surface change on the player.
-        if (mVideoTexture != null && mVideoTexture.isAvailable()) {
+        if (!com.newtube.mobile.modesty.ModestyFilter.isOn(this)
+                && mVideoTexture != null && mVideoTexture.isAvailable()) {
             // A completed dismiss only needs a mini-card-sized bridge frame. Reading the entire
             // video TextureView back to a Bitmap on ACTION_UP forces a much larger GPU->CPU copy
             // on the UI thread and was the remaining hitch at the end of the gesture. Channel
@@ -6787,6 +6816,7 @@ public class MobilePlaybackActivity extends MobileActivity
     @Override
     public void setChannelIcon(String iconUrl) {
         runOnUiThread(() -> {
+            mChannelIconUrl = iconUrl;
             if (mWatchAvatar == null) {
                 return;
             }
@@ -6795,6 +6825,7 @@ public class MobilePlaybackActivity extends MobileActivity
             } else {
                 Glide.with(this)
                         .load(iconUrl)
+                        .signature(com.newtube.mobile.modesty.Thumbnails.signature(this))
                         .circleCrop()
                         .placeholder(R.drawable.ic_watch_channel_placeholder)
                         .error(R.drawable.ic_watch_channel_placeholder)
@@ -7381,6 +7412,81 @@ public class MobilePlaybackActivity extends MobileActivity
     private String audioTrackLabel(@Nullable String language) {
         return TextUtils.isEmpty(language)
                 ? getString(R.string.mobile_audio_default) : AudioTrackLabel.format(this, language);
+    }
+
+    /** Who "Cover faces" covers. The renderer and the analyzer are built with the player, so a change restarts it. */
+    private void showCoverFacesSheet() {
+        cancelAutoHide();
+
+        BottomSheetDialog dialog = new BottomSheetDialog(this);
+        View content = getLayoutInflater().inflate(R.layout.sheet_mobile_quality, null);
+        dialog.setContentView(content);
+        ((TextView) content.findViewById(R.id.quality_sheet_quality_title))
+                .setText(R.string.mobile_player_cover_faces);
+        LinearLayout list = content.findViewById(R.id.quality_sheet_quality_list);
+        int current = com.newtube.mobile.modesty.ModestyFilter.who(this);
+        for (int who : new int[] {com.newtube.mobile.modesty.ModestyFilter.OFF,
+                com.newtube.mobile.modesty.FaceTimeline.EVERYONE, com.newtube.mobile.modesty.FaceTimeline.WOMEN,
+                com.newtube.mobile.modesty.FaceTimeline.MEN}) {
+            addQualityRow(list, coverFacesLabel(who), who == current, () -> {
+                dialog.dismiss();
+                if (who != current) {
+                    com.newtube.mobile.modesty.ModestyFilter.setWho(this, who);
+                    restartEngine();
+                    checkCoverChanged();
+                }
+            });
+        }
+
+        showPlayerSheet(dialog);
+    }
+
+    /** In FaceTimeline's FACE / BODY / OUTLINE / FRAME order. */
+    private static final int[] COVER_STYLE_LABELS = {R.string.mobile_player_cover_style_face,
+            R.string.mobile_player_cover_style_body, R.string.mobile_player_cover_style_outline,
+            R.string.mobile_player_cover_style_frame};
+
+    private void showCoverStyleSheet() {
+        cancelAutoHide();
+
+        BottomSheetDialog dialog = new BottomSheetDialog(this);
+        View content = getLayoutInflater().inflate(R.layout.sheet_mobile_quality, null);
+        dialog.setContentView(content);
+        ((TextView) content.findViewById(R.id.quality_sheet_quality_title))
+                .setText(R.string.mobile_player_cover_style);
+        LinearLayout list = content.findViewById(R.id.quality_sheet_quality_list);
+        int current = com.newtube.mobile.modesty.ModestyFilter.style(this);
+        for (int style = 0; style < COVER_STYLE_LABELS.length; style++) {
+            int picked = style;
+            addQualityRow(list, getString(COVER_STYLE_LABELS[style]), style == current, () -> {
+                dialog.dismiss();
+                if (picked != current) {
+                    com.newtube.mobile.modesty.ModestyFilter.setStyle(this, picked);
+                    restartEngine();
+                    checkCoverChanged();
+                }
+            });
+        }
+
+        showPlayerSheet(dialog);
+    }
+
+    @Override
+    protected void onCoverChanged() {
+        // the player stays: its pictures load again under the new settings (the video restarts with the engine)
+        if (mRelatedAdapter != null) mRelatedAdapter.notifyDataSetChanged();
+        if (mCommentsPanel != null) mCommentsPanel.redrawPictures();
+        if (mChannelIconUrl != null) setChannelIcon(mChannelIconUrl);
+        if (mVideoStill != null) Glide.with(getApplicationContext()).clear(mVideoStill); // only a loading still
+    }
+
+    private String coverFacesLabel(int who) {
+        switch (who) {
+            case com.newtube.mobile.modesty.FaceTimeline.EVERYONE: return getString(R.string.mobile_player_cover_everyone);
+            case com.newtube.mobile.modesty.FaceTimeline.WOMEN: return getString(R.string.mobile_player_cover_women);
+            case com.newtube.mobile.modesty.FaceTimeline.MEN: return getString(R.string.mobile_player_cover_men);
+            default: return stateLabel(false);
+        }
     }
 
     /**
