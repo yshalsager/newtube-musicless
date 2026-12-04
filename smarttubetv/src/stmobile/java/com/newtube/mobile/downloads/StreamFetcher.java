@@ -31,7 +31,7 @@ import okhttp3.ResponseBody;
  * the InnerTube interceptors (authorization, visitor headers) that googlevideo answers with
  * 403, plus a 45 s call timeout that would cut a large chunk on a slow link.
  */
-final class StreamFetcher {
+public final class StreamFetcher {
     private static final String TAG = StreamFetcher.class.getSimpleName();
     static final long CHUNK_BYTES = 10L * 1024 * 1024;
     private static final int MAX_ATTEMPTS = 8;
@@ -57,7 +57,7 @@ final class StreamFetcher {
     private final OkHttpClient mClient;
     private final String mUserAgent;
 
-    StreamFetcher(String userAgent) {
+    public StreamFetcher(String userAgent) {
         mClient = MediaHttpClient.create(OkHttpManager.instance().getClient());
         mUserAgent = userAgent;
     }
@@ -186,7 +186,12 @@ final class StreamFetcher {
     }
 
     /** Bytes [start, end] of a stream in one ranged GET (a part's header and chunk index). */
-    byte[] fetchBytes(String url, long start, long end) throws IOException {
+    public byte[] fetchBytes(String url, long start, long end) throws IOException {
+        if (start < 0 || end < start || end - start >= 16 * 1024 * 1024) {
+            throw new IOException("Invalid or oversized DASH range");
+        }
+        if (Thread.currentThread().isInterrupted()) throw new java.io.InterruptedIOException();
+        int length = (int) (end - start + 1);
         Request request = new Request.Builder().url(url).header("User-Agent", mUserAgent)
                 .header("Range", "bytes=" + start + "-" + end).build();
         try (Response response = mClient.newCall(request).execute()) {
@@ -195,15 +200,30 @@ final class StreamFetcher {
                 throw new UrlRefusedException(code);
             }
             ResponseBody body = response.body();
-            if (code != 206 || body == null) {
-                throw new IOException("index HTTP " + code);
+            if (code != 206 || body == null || !matchesRange(response.header("Content-Range"), start, end)) {
+                throw new IOException("Unverified DASH range (HTTP " + code + ")");
             }
-            byte[] bytes = body.bytes();
-            if (bytes.length != end - start + 1) {
-                throw new IOException("index cut short: " + bytes.length);
+            if (body.contentLength() >= 0 && body.contentLength() != length) {
+                throw new IOException("Unexpected DASH content length");
             }
+            byte[] bytes = new byte[length];
+            InputStream in = body.byteStream();
+            int filled = 0;
+            while (filled < length) {
+                if (Thread.currentThread().isInterrupted()) throw new java.io.InterruptedIOException();
+                int count = in.read(bytes, filled, length - filled);
+                if (count < 0) throw new IOException("Truncated DASH range");
+                filled += count;
+            }
+            if (in.read() != -1) throw new IOException("Oversized DASH response");
             return bytes;
         }
+    }
+
+    static boolean matchesRange(@Nullable String header, long start, long end) {
+        String prefix = "bytes " + start + "-" + end + "/";
+        return header != null && header.startsWith(prefix)
+                && ("*".equals(header.substring(prefix.length())) || totalFromContentRange(header) > end);
     }
 
     /** Best-effort single GET to a file (thumbnails); null on any failure. */

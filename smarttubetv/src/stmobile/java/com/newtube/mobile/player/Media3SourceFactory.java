@@ -39,6 +39,17 @@ import androidx.media3.exoplayer.upstream.LoadErrorHandlingPolicy;
 import androidx.media3.common.util.NetworkTypeObserver;
 
 import com.liskovsoft.mediaserviceinterfaces.data.MediaItemFormatInfo;
+import com.newtube.mobile.modesty.LocalVideoDataSource;
+import com.newtube.mobile.modesty.LocalVideoVersion;
+import com.newtube.mobile.modesty.ModestyFilter;
+import androidx.media3.common.Format;
+import androidx.media3.common.Label;
+import androidx.media3.common.DrmInitData;
+import androidx.media3.exoplayer.dash.manifest.Descriptor;
+import androidx.media3.exoplayer.dash.manifest.Representation;
+import androidx.media3.exoplayer.dash.manifest.RangedUri;
+import androidx.media3.exoplayer.dash.manifest.SegmentBase;
+import java.util.ArrayList;
 import com.liskovsoft.sharedutils.cronet.CronetManager;
 import com.liskovsoft.sharedutils.mylogger.Log;
 import com.liskovsoft.sharedutils.okhttp.OkHttpManager;
@@ -942,12 +953,14 @@ public class Media3SourceFactory {
         ReadinessGate gate = ReadinessGate.forAnswer(formatInfo);
         // NEWTUBE(open-cpu): the same manifest without printing and re-lexing its XML (see
         // DirectMpd). Anything it declines or fails on takes the text route below, unchanged.
+        ModestyFilter.Stream cover = formatInfo.isLiveContent() || formatInfo.isLive() ? null
+                : ModestyFilter.stream(formatInfo.getAdaptiveFormats());
         DirectMpd.Recorder recorder = DirectMpd.record(formatInfo);
         if (recorder != null) {
             long recordedMs = android.os.SystemClock.elapsedRealtime();
             MediaSource direct = null;
             try {
-                StaticDashManifestParser parser = new StaticDashManifestParser();
+                StaticDashManifestParser parser = new StaticDashManifestParser(cover);
                 direct = fromStaticManifest(
                         parser.parse(recorder.replay(), GENERATED_MANIFEST_URI), parser, gate);
             } catch (IOException | RuntimeException e) {
@@ -964,7 +977,7 @@ public class Media3SourceFactory {
         }
         InputStream mpd = formatInfo.createMpdStream();
         long generatedMs = android.os.SystemClock.elapsedRealtime();
-        MediaSource source = fromDashManifest(mpd, formatInfo.isLive(), gate);
+        MediaSource source = fromDashManifest(mpd, formatInfo.isLive(), gate, cover);
         if (timing != null) {
             timing.genMs = generatedMs - startMs;
             timing.parseMs = android.os.SystemClock.elapsedRealtime() - generatedMs;
@@ -1028,10 +1041,11 @@ public class Media3SourceFactory {
      */
     @Nullable
     MediaSource fromDashManifest(InputStream dashManifest, boolean isLive) {
-        return fromDashManifest(dashManifest, isLive, null);
+        return fromDashManifest(dashManifest, isLive, null, null);
     }
 
-    private MediaSource fromDashManifest(InputStream dashManifest, boolean isLive, @Nullable ReadinessGate gate) {
+    private MediaSource fromDashManifest(InputStream dashManifest, boolean isLive, @Nullable ReadinessGate gate,
+            @Nullable ModestyFilter.Stream cover) {
         if (dashManifest == null) {
             return null;
         }
@@ -1040,7 +1054,7 @@ public class Media3SourceFactory {
             return fromLiveDashManifest(dashManifest);
         }
 
-        StaticDashManifestParser parser = new StaticDashManifestParser();
+        StaticDashManifestParser parser = new StaticDashManifestParser(cover);
         DashManifest manifest;
         try {
             manifest = parser.parse(GENERATED_MANIFEST_URI, dashManifest);
@@ -1082,6 +1096,8 @@ public class Media3SourceFactory {
                         // need a unique in-process source identity, including A -> B -> A opens.
                         // This ID is local metadata only; it never changes an HTTP request.
                         .setMediaId("generated-source-" + GENERATED_SOURCE_IDS.incrementAndGet())
+                        .setTag(!parser.wasDynamic() && manifest.getPeriodCount() == 1
+                                && manifest.getPeriod(0).startMs == 0 ? parser.verifiedCover() : null)
                         .setUri(GENERATED_MANIFEST_URI)
                         .setMimeType(MimeTypes.APPLICATION_MPD)
                         .build());
@@ -1201,7 +1217,7 @@ public class Media3SourceFactory {
 
         Uri uri = Uri.parse(urlList.get(0));
         if (isLocalUri(uri)) {
-            return fromLocal(uri, null);
+            return fromLocal(uri, null, null);
         }
 
         return new ProgressiveMediaSource.Factory(
@@ -1215,15 +1231,21 @@ public class Media3SourceFactory {
      * or file:// - DefaultDataSource routes those to the content and file readers. With a
      * subtitle file picked in the player, DefaultMediaSourceFactory adds it as a text track.
      */
-    MediaSource fromLocal(Uri uri, @Nullable MediaItem.SubtitleConfiguration subtitle) {
-        DefaultDataSource.Factory files = new DefaultDataSource.Factory(mContext);
-        if (subtitle == null) {
-            return new ProgressiveMediaSource.Factory(files).createMediaSource(MediaItem.fromUri(uri));
+    MediaSource fromLocal(Uri uri, @Nullable MediaItem.SubtitleConfiguration subtitle,
+            @Nullable LocalVideoVersion previousVersion) {
+        DataSource.Factory files = new DefaultDataSource.Factory(mContext);
+        MediaItem.Builder item = new MediaItem.Builder().setUri(uri);
+        if (subtitle != null) item.setSubtitleConfigurations(java.util.Collections.singletonList(subtitle));
+        if (ModestyFilter.isOn(mContext) && android.os.Build.VERSION.SDK_INT >= 27) {
+            LocalVideoVersion version = previousVersion != null ? previousVersion : new LocalVideoVersion(uri);
+            DataSource.Factory bound = () -> new LocalVideoDataSource(mContext, version);
+            var extractors = LocalVideoDataSource.extractors(version);
+            MediaSource.Factory factory = subtitle == null ? new ProgressiveMediaSource.Factory(bound, extractors)
+                    : new DefaultMediaSourceFactory(bound, extractors);
+            return factory.createMediaSource(item.setTag(version).build());
         }
-        return new DefaultMediaSourceFactory(files).createMediaSource(new MediaItem.Builder()
-                .setUri(uri)
-                .setSubtitleConfigurations(java.util.Collections.singletonList(subtitle))
-                .build());
+        return subtitle == null ? new ProgressiveMediaSource.Factory(files).createMediaSource(item.build())
+                : new DefaultMediaSourceFactory(files).createMediaSource(item.build());
     }
 
     static boolean isLocalUri(Uri uri) {
@@ -1409,6 +1431,38 @@ public class Media3SourceFactory {
     // Package-private for DirectMpdEquivalenceTest.
     static class StaticDashManifestParser extends DashManifestParser {
         private boolean mWasDynamic;
+        private final ModestyFilter.Stream mCover;
+        private boolean mCoverRepresentationFound;
+
+        StaticDashManifestParser() { this(null); }
+
+        StaticDashManifestParser(@Nullable ModestyFilter.Stream cover) { mCover = cover; }
+
+        @Nullable ModestyFilter.Stream verifiedCover() {
+            return mCoverRepresentationFound ? mCover : null;
+        }
+
+        @Override
+        protected Representation buildRepresentation(RepresentationInfo info, String extraDrmSchemeType,
+                List<Label> labels, String adaptationSetId, ArrayList<DrmInitData.SchemeData> extraDrmSchemeDatas,
+                ArrayList<Descriptor> extraInbandEventStreams) {
+            Format format = info.format;
+            RangedUri index = info.segmentBase instanceof SegmentBase.SingleSegmentBase
+                    ? ((SegmentBase.SingleSegmentBase) info.segmentBase).getIndex() : null;
+            if (mCover != null && MimeTypes.isVideo(format.sampleMimeType) && index != null
+                    && info.segmentBase.getPresentationTimeOffsetUs() == 0) {
+                if (info.baseUrls.size() == 1 && mCover.matchesIndex(info.baseUrls.get(0).url, index)) {
+                    mCoverRepresentationFound = true;
+                }
+                // DASH's extractor merges manifest metadata but drops manifest customData.
+                androidx.media3.common.Metadata source = new androidx.media3.common.Metadata(mCover);
+                info = new RepresentationInfo(format.buildUpon().setMetadata(source.copyWithAppendedEntriesFrom(format.metadata)).build(), info.baseUrls,
+                        info.segmentBase, info.drmSchemeType, info.drmSchemeDatas, info.inbandEventStreams,
+                        info.essentialProperties, info.supplementalProperties, info.revisionId);
+            }
+            return super.buildRepresentation(info, extraDrmSchemeType, labels, adaptationSetId,
+                    extraDrmSchemeDatas, extraInbandEventStreams);
+        }
 
         /** Whether the source manifest declared {@code type="dynamic"} (live), pre-forcing. */
         boolean wasDynamic() {

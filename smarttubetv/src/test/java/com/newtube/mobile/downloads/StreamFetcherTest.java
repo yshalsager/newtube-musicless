@@ -34,6 +34,14 @@ public class StreamFetcherTest {
     }
 
     @Test
+    public void rangeRequiresTheRequestedOffsets() {
+        org.junit.Assert.assertTrue(StreamFetcher.matchesRange("bytes 100-199/200", 100, 199));
+        assertFalse(StreamFetcher.matchesRange("bytes 200-299/500", 100, 199));
+        assertFalse(StreamFetcher.matchesRange("bytes 100-199/199", 100, 199));
+        assertFalse(StreamFetcher.matchesRange(null, 100, 199));
+    }
+
+    @Test
     public void readsTheTotalOutOfContentRange() {
         assertEquals(12345, StreamFetcher.totalFromContentRange("bytes 0-999/12345"));
         assertEquals(-1, StreamFetcher.totalFromContentRange("bytes 0-999/*"));

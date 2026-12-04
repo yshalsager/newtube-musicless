@@ -44,6 +44,7 @@ public final class MusiclessModels {
     private final File directory;
     private final String baseUrl;
     private final String[] names, hashes;
+    private final String label;
     private final List<Listener> listeners = new ArrayList<>();
     private final Handler main = new Handler(Looper.getMainLooper());
     public volatile Status status = Status.NOT_DOWNLOADED;
@@ -52,7 +53,12 @@ public final class MusiclessModels {
     private boolean running;
 
     MusiclessModels(File directory, String baseUrl, String[] names, String[] hashes) {
-        this.directory = directory; this.baseUrl = baseUrl; this.names = names; this.hashes = hashes;
+        this(directory, baseUrl, names, hashes, "Voice model");
+    }
+
+    /** Another set of models from the same release (Cover people's); {@code label} starts its messages. */
+    public MusiclessModels(File directory, String baseUrl, String[] names, String[] hashes, String label) {
+        this.directory = directory; this.baseUrl = baseUrl; this.names = names; this.hashes = hashes; this.label = label;
         boolean ready = true;
         for (int i = 0; i < names.length; i++) ready &= modelFile(i).isFile();
         if (ready) status = Status.READY;
@@ -70,7 +76,7 @@ public final class MusiclessModels {
     public synchronized void start() {
         if (running || status == Status.READY) return;
         if (baseUrl.isEmpty()) {
-            error = "Voice model download is not configured in this build";
+            error = label + " download is not configured in this build";
             publish(Status.FAILED); return;
         }
         running = true; error = null; progress = 0; publish(Status.DOWNLOADING);
@@ -79,14 +85,14 @@ public final class MusiclessModels {
     // Synchronous entry point also permits deterministic HTTP fixture tests.
     void download() {
         try {
-            if (baseUrl.isEmpty()) throw new IOException("Voice model download is not configured in this build");
+            if (baseUrl.isEmpty()) throw new IOException(label + " download is not configured in this build");
             if (!directory.isDirectory() && !directory.mkdirs()) throw new IOException("Cannot create model directory");
             for (int i = 0; i < names.length; i++) {
                 if (!modelFile(i).isFile()) fetch(i);
             }
             progress = 100; publish(Status.READY);
         } catch (Exception failure) {
-            error = "Voice model: " + failure.getMessage(); publish(Status.FAILED);
+            error = label + ": " + failure.getMessage(); publish(Status.FAILED);
         } finally { synchronized (this) { running = false; notifyAll(); } }
     }
     private void fetch(int index) throws Exception {
@@ -142,13 +148,13 @@ public final class MusiclessModels {
             partial.delete(); throw failure;
         } finally { unpacked.delete(); }
     }
-    synchronized void awaitReady() throws IOException, InterruptedException {
+    public synchronized void awaitReady() throws IOException, InterruptedException {
         start();
         while (status == Status.DOWNLOADING) wait();
         if (status != Status.READY) throw new IOException(error);
     }
     private File modelFile(int index) { return new File(directory, hashes[index] + "-" + names[index]); }
-    String path(int index) { return modelFile(index).getAbsolutePath(); }
+    public String path(int index) { return modelFile(index).getAbsolutePath(); }
     public String summary(Context context) {
         switch (status) {
             case READY: return context.getString(com.liskovsoft.smartyoutubetv2.tv.R.string.mobile_settings_remove_music_summary);

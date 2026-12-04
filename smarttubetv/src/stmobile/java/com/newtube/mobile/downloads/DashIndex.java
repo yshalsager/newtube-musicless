@@ -9,24 +9,27 @@ import java.nio.ByteBuffer;
  * a keyframe and use moof-relative offsets, so the header plus one contiguous run of chunks is a
  * playable file on its own (checked on Android 7 and 13 with real streams).
  */
-final class DashIndex {
+public final class DashIndex {
     /** Bytes before the sidx (ftyp + moov): the start of a clip's part file. */
-    final int headerBytes;
+    public final int headerBytes;
     /** Chunk i is bytes [offsets[i], offsets[i + 1]) and starts at startUs[i]; one extra entry ends the last. */
     private final long[] offsets;
     private final long[] startUs;
 
     /** One contiguous run of chunks. */
-    static final class Run {
-        final long offset;
-        final long length;
+    public static final class Run {
+        public final long offset;
+        public final long length;
         /** Where the run starts in the video's own time: the part file's time 0. */
-        final long originUs;
+        public final long originUs;
+        /** Where the next chunk after the run starts. */
+        public final long endUs;
 
-        Run(long offset, long length, long originUs) {
+        Run(long offset, long length, long originUs, long endUs) {
             this.offset = offset;
             this.length = length;
             this.originUs = originUs;
+            this.endUs = endUs;
         }
     }
 
@@ -37,7 +40,7 @@ final class DashIndex {
     }
 
     /** @param head the part's first bytes, through the end of its sidx */
-    static DashIndex parse(byte[] head) throws IOException {
+    public static DashIndex parse(byte[] head) throws IOException {
         ByteBuffer b = ByteBuffer.wrap(head);
         int at = 0;
         while (at + 8 <= head.length) {
@@ -100,22 +103,22 @@ final class DashIndex {
     }
 
     /** The video's length per the index. */
-    long durationUs() {
+    public long durationUs() {
         return startUs[startUs.length - 1];
     }
 
     /** The chunks covering [fromUs, toUs): from the one holding fromUs to the one holding toUs. */
-    Run run(long fromUs, long toUs) {
+    public Run run(long fromUs, long toUs) {
         int last = startUs.length - 2;
         int first = 0;
         while (first < last && startUs[first + 1] <= fromUs) first++;
         int end = first;
         while (end < last && startUs[end + 1] < toUs) end++;
-        return new Run(offsets[first], offsets[end + 1] - offsets[first], startUs[first]);
+        return new Run(offsets[first], offsets[end + 1] - offsets[first], startUs[first], startUs[end + 1]);
     }
 
     /** "741-2296" (the format's index range) -> 2296; -1 when absent or not a range. */
-    static long indexEnd(String range) {
+    public static long indexEnd(String range) {
         int dash = range != null ? range.indexOf('-') : -1;
         try {
             return dash > 0 ? Long.parseLong(range.substring(dash + 1).trim()) : -1;

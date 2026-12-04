@@ -1,0 +1,5 @@
+yolo11n-seg.onnx is Ultralytics YOLO11n-seg (https://github.com/ultralytics/ultralytics),
+licensed AGPL-3.0. Weights yolo11n-seg.pt sha256
+55ed65c56c91713d23e8402371c6c49a6fd84f257f7dce452e8d70e41dcbe152, exported with
+ultralytics 8.4.223: format=onnx imgsz=320 opset=17 simplify=True.
+Shipping it puts the app under the AGPL-3.0's terms.

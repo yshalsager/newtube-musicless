@@ -43,6 +43,7 @@ public class DashIndexTest {
         assertEquals(10_000_000, run.originUs);
         assertEquals(head.length + 1000 + 2000, run.offset);
         assertEquals(3000 + 4000 + 5000, run.length);
+        assertEquals(25_000_000, run.endUs);
     }
 
     @Test
@@ -59,6 +60,7 @@ public class DashIndexTest {
         assertEquals(45_000_000, run.originUs);
         assertEquals(head.length + 16 + 45_000, run.offset); // the sidx's first_offset is honoured
         assertEquals(10_000, run.length);
+        assertEquals(50_000_000, run.endUs);
     }
 
     @Test

@@ -1,0 +1,7 @@
+genderage.onnx is InsightFace's gender and age model from the buffalo_s pack
+(https://github.com/deepinsight/insightface, release v0.7).
+sha256 4fde69b1c810857b88c64a335084f1c3fe8f01246c9a191b48c7bb756d6652fb
+
+InsightFace's code is MIT licensed, but its pretrained models are available for
+non-commercial research purposes only. Check those terms before distributing a
+build that contains this file.

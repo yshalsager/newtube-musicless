@@ -38,6 +38,11 @@ separately from their code, and NewTube uses it under those terms:
   See [`slidableactivity/LICENSE.md`](slidableactivity/LICENSE.md).
 - **filepicker-lib** (`filepicker-lib/`) — **Apache-2.0**.
   See [`filepicker-lib/LICENSE`](filepicker-lib/LICENSE).
+- **Cover people models** (downloaded from the `musicless-models-v1` release when Cover people is turned
+  on; their LICENSE files ship in `smarttubetv/src/stmobile/assets/modesty/`):
+  YuNet face detector — OpenCV Zoo, **MIT**; InsightFace genderage (buffalo_s) — InsightFace,
+  **non-commercial research use only**; YOLO11n-seg, exported to ONNX at 320 px — Ultralytics,
+  **AGPL-3.0**; nsfw_model MobileNetV2 int8 — Gant Laborde, **MIT** (the int8 build Naqi ships).
 
 ## Submodules
 

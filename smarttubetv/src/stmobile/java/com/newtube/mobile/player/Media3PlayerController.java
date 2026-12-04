@@ -5,8 +5,8 @@ import android.net.Uri;
 
 import androidx.annotation.Nullable;
 import androidx.media3.common.C;
-import androidx.media3.common.MediaItem;
 import androidx.media3.common.Format;
+import androidx.media3.common.MediaItem;
 import androidx.media3.common.PlaybackException;
 import androidx.media3.common.PlaybackParameters;
 import androidx.media3.common.Player;
@@ -27,6 +27,8 @@ import com.liskovsoft.smartyoutubetv2.common.exoplayer.selector.FormatItem;
 import com.liskovsoft.smartyoutubetv2.common.exoplayer.selector.TrackSelectorManager;
 import com.liskovsoft.smartyoutubetv2.common.misc.NetPath;
 import com.liskovsoft.smartyoutubetv2.common.prefs.PlayerTweaksData;
+import com.newtube.mobile.modesty.LocalVideoVersion;
+import com.newtube.mobile.modesty.ModestyFilter;
 
 import android.os.Handler;
 import android.os.Looper;
@@ -483,7 +485,13 @@ public class Media3PlayerController implements Player.Listener {
         if (mTrackAdapter != null) {
             mTrackAdapter.onSourceChanged();
         }
-        mPlayer.setMediaSource(mMediaSourceFactory.fromLocal(mLocalUri, config), positionMs);
+        MediaItem current = mPlayer.getCurrentMediaItem();
+        Object tag = current == null || current.localConfiguration == null ? null : current.localConfiguration.tag;
+        MediaSource source = mMediaSourceFactory.fromLocal(mLocalUri, config,
+                tag instanceof LocalVideoVersion ? (LocalVideoVersion) tag : null);
+        ModestyFilter.onSourceOpened(mContext, source.getMediaItem().localConfiguration.tag);
+        ModestyFilter.onSeek(androidx.media3.common.util.Util.msToUs(positionMs));
+        mPlayer.setMediaSource(source, positionMs);
         mPlayer.prepare();
         return true;
     }
@@ -571,6 +579,7 @@ public class Media3PlayerController implements Player.Listener {
         mNextSourceVoicesOnly = false;
         mLocalUri = mNextLocalUri;
         mNextLocalUri = null;
+
         if (mPlayer == null) {
             // Nothing downstream reports this, so without a line here the open simply evaporates:
             // no prepare, no error, no NetPath milestone - just a player stuck at 00:00.
@@ -605,6 +614,9 @@ public class Media3PlayerController implements Player.Listener {
         armRepoint(netPathType);
         PlayerInfrastructureWarmup.onPlaybackPreparing();
         MusiclessAudioSink.voicesOnlySource = voicesOnly;
+        MediaItem.LocalConfiguration config = mediaSource.getMediaItem().localConfiguration;
+        ModestyFilter.onSourceOpened(mContext, config != null && (config.tag instanceof LocalVideoVersion
+                || "dash-mpd".equals(netPathType) || "dash-mpd-stash".equals(netPathType)) ? config.tag : null);
         mPlayer.setMediaSource(mediaSource);
         mPlayer.prepare();
         sendFirstFrameFence();
@@ -1037,6 +1049,7 @@ public class Media3PlayerController implements Player.Listener {
     }
 
     public void release() {
+        com.newtube.mobile.modesty.ModestyFilter.stop();
         disarmRepoint();
         // Also prevents a running prebuild from repopulating the stash after this cleanup.
         mOpenGeneration.invalidate(this::clearStashedSource);
@@ -1485,6 +1498,10 @@ public class Media3PlayerController implements Player.Listener {
 
     @Override
     public void onPositionDiscontinuity(Player.PositionInfo oldPosition, Player.PositionInfo newPosition, int reason) {
+        if (newPosition != null && (reason == Player.DISCONTINUITY_REASON_SEEK
+                || reason == Player.DISCONTINUITY_REASON_SEEK_ADJUSTMENT)) {
+            com.newtube.mobile.modesty.ModestyFilter.onSeek(androidx.media3.common.util.Util.msToUs(newPosition.positionMs));
+        }
         if (reason == Player.DISCONTINUITY_REASON_SEEK_ADJUSTMENT && newPosition != null) {
             reportResumeSnap(newPosition.positionMs, /* adjusted= */ true);
         }

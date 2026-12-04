@@ -1,0 +1,4 @@
+nsfw_mnv2_140_int8.onnx is GantMan's nsfw_model (MobileNetV2 140, MIT licence,
+https://github.com/GantMan/nsfw_model), as converted to int8 ONNX by Naqi
+(https://github.com/haithamassoli/NaqiHalalVideoFilter, release v1.4.4).
+sha256 6070dd6da875025b4c8df960a3a46dff583fb2bf8a499e214f98a8984674bba9
