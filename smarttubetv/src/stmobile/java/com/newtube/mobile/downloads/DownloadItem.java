@@ -51,6 +51,9 @@ public final class DownloadItem {
     public volatile boolean voicesOnly;
     /** An audio-only file saved without its silent parts (the "Skip silence" switch when saving). */
     public volatile boolean skipSilence;
+    /** A part of the video, from–to in ms ("Part of the video" in the sheet); -1: the whole video. */
+    public volatile long clipStartMs = -1;
+    public volatile long clipEndMs = -1;
     /**
      * A file from the phone saved without its music (no YouTube video): its content:// uri.
      * {@link #videoId} is then a private placeholder that never reaches YouTube.
@@ -64,6 +67,9 @@ public final class DownloadItem {
     @Nullable public transient volatile String audioUrl;
     public transient volatile long videoLength = -1;
     public transient volatile long audioLength = -1;
+    /** The streams' chunk index ranges ("741-2296"), so a clip fetches only its chunks. */
+    @Nullable public transient volatile String videoIndex;
+    @Nullable public transient volatile String audioIndex;
     public transient volatile boolean cancelRequested;
     /** While re-encoding the audio (music removal, silence skipping): percent done, or -1. */
     public transient volatile int musicPercent = -1;
@@ -97,6 +103,8 @@ public final class DownloadItem {
         item.audioLength = DownloadOptions.lengthOf(option.audio);
         item.bytesTotal = option.totalBytes;
         item.skipSilence = skipSilence && option.isAudioOnly();
+        item.videoIndex = option.video != null ? option.video.getIndex() : null;
+        item.audioIndex = option.audio != null ? option.audio.getIndex() : null;
         return item;
     }
 
@@ -113,6 +121,10 @@ public final class DownloadItem {
 
     public boolean isFromPhone() {
         return sourceUri != null;
+    }
+
+    public boolean isClip() {
+        return clipEndMs > 0;
     }
 
     public boolean isAudioOnly() {
@@ -162,6 +174,8 @@ public final class DownloadItem {
         json.put("durationMs", durationMs);
         json.put("voicesOnly", voicesOnly);
         json.put("skipSilence", skipSilence);
+        json.put("clipStartMs", clipStartMs);
+        json.put("clipEndMs", clipEndMs);
         json.putOpt("sourceUri", sourceUri);
         json.putOpt("error", error);
         return json;
@@ -183,6 +197,8 @@ public final class DownloadItem {
         item.durationMs = json.optLong("durationMs", 0);
         item.voicesOnly = json.optBoolean("voicesOnly", false);
         item.skipSilence = json.optBoolean("skipSilence", false);
+        item.clipStartMs = json.optLong("clipStartMs", -1);
+        item.clipEndMs = json.optLong("clipEndMs", -1);
         item.sourceUri = optString(json, "sourceUri");
         item.error = optString(json, "error");
         return item;

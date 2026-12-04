@@ -74,6 +74,19 @@ public class MusiclessFileTest {
         assertTrue("duration " + durationUs, durationUs > 2_900_000 && durationUs < 4_000_000);
     }
 
+    /** "Part of the video": 0:01-0:02.5 of the 6 s file, written from time 0. */
+    @Test(timeout = 60000)
+    public void processesOnlyTheClip() throws Exception {
+        File in = fixture("musicless/pause.m4a"), out = new File(in.getParentFile(), "clip.m4a");
+        AtomicInteger lastPercent = new AtomicInteger(-1);
+        MusiclessFile.process(MusiclessFile.Source.of(in).window(1_000_000, 2_500_000), out,
+                percent -> { lastPercent.set(percent); return true; }, identityModel(), false);
+
+        long durationUs = assertAac(out, 44100, 2);
+        assertTrue("duration " + durationUs, Math.abs(durationUs - 1_500_000) < 100_000);
+        assertTrue("progress " + lastPercent.get(), lastPercent.get() > 50);
+    }
+
     private static MusiclessAudioProcessor identityModel() {
         return new MusiclessAudioProcessor(new MusiclessAudioProcessor.Worker() {
             @Override float[] infer(float[] block) { return block.clone(); }

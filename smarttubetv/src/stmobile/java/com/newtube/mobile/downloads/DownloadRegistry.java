@@ -117,11 +117,15 @@ public final class DownloadRegistry {
         return findDone(videoId, kind, false);
     }
 
-    /** Copies with and without silence are separate files: each has its own "already downloaded". */
+    /**
+     * Copies with and without silence are separate files: each has its own "already downloaded".
+     * A clip is never "the video downloaded".
+     */
     @Nullable
     public synchronized DownloadItem findDone(String videoId, int kind, boolean skipSilence) {
         for (DownloadItem item : mItems) {
-            if (item.isDone() && item.videoId.equals(videoId) && item.kind == kind && item.skipSilence == skipSilence) {
+            if (item.isDone() && item.videoId.equals(videoId) && item.kind == kind && item.skipSilence == skipSilence
+                    && !item.isClip()) {
                 return item;
             }
         }

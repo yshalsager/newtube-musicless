@@ -101,13 +101,35 @@ final class MediaMuxHelper {
         }
     }
 
+    /**
+     * Where a clip's video can start: the time of the keyframe at or before {@code timeUs} in
+     * the video track of {@code source} (its first sample when the file can't seek).
+     */
+    static long keyframeAtOrBefore(MusiclessFile.Source source, long timeUs) throws IOException {
+        Track video = Track.open(source, "video/", 0);
+        try {
+            MediaExtractor extractor = video.extractor;
+            extractor.seekTo(Math.max(0, timeUs), MediaExtractor.SEEK_TO_PREVIOUS_SYNC);
+            // Android 7 cannot seek in a fragmented part and lands on its first sample, so walk on to the last keyframe.
+            long keyframeUs = Math.max(0, extractor.getSampleTime());
+            for (long t; (t = extractor.getSampleTime()) >= 0; extractor.advance()) {
+                if ((extractor.getSampleFlags() & MediaExtractor.SAMPLE_FLAG_SYNC) == 0) continue;
+                if (t > timeUs) break;
+                keyframeUs = t;
+            }
+            return keyframeUs;
+        } finally {
+            video.release();
+        }
+    }
+
     /** The unfinished track whose next sample is earliest. */
     @Nullable
     private static Track pickNext(@Nullable Track a, @Nullable Track b) {
         boolean aLive = a != null && !a.finished;
         boolean bLive = b != null && !b.finished;
         if (aLive && bLive) {
-            return a.extractor.getSampleTime() <= b.extractor.getSampleTime() ? a : b;
+            return a.outputTimeUs() <= b.outputTimeUs() ? a : b;
         }
         if (aLive) {
             return a;
@@ -119,13 +141,20 @@ final class MediaMuxHelper {
         final MediaExtractor extractor;
         final MediaFormat format;
         final ByteBuffer buffer;
+        final MusiclessFile.Source source;
         int muxerTrack = -1;
         boolean finished;
 
-        private Track(MediaExtractor extractor, MediaFormat format, int bufferBytes) {
+        private Track(MediaExtractor extractor, MediaFormat format, int bufferBytes, MusiclessFile.Source source) {
             this.extractor = extractor;
             this.format = format;
             this.buffer = ByteBuffer.allocateDirect(bufferBytes);
+            this.source = source;
+        }
+
+        /** The next sample's time in the output (a clip starts at 0). */
+        long outputTimeUs() {
+            return extractor.getSampleTime() - source.startUs();
         }
 
         static Track open(MusiclessFile.Source source, String mimePrefix, int bufferBytes) throws IOException {
@@ -137,9 +166,10 @@ final class MediaMuxHelper {
                     String mime = format.getString(MediaFormat.KEY_MIME);
                     if (mime != null && mime.startsWith(mimePrefix)) {
                         extractor.selectTrack(i);
+                        source.seekToStart(extractor);
                         int maxInput = format.containsKey(MediaFormat.KEY_MAX_INPUT_SIZE)
                                 ? format.getInteger(MediaFormat.KEY_MAX_INPUT_SIZE) : 0;
-                        return new Track(extractor, format, Math.max(bufferBytes, maxInput));
+                        return new Track(extractor, format, Math.max(bufferBytes, maxInput), source);
                     }
                 }
             } catch (IOException | RuntimeException e) {
@@ -151,19 +181,19 @@ final class MediaMuxHelper {
         }
 
         long durationUs() {
-            return format.containsKey(MediaFormat.KEY_DURATION) ? format.getLong(MediaFormat.KEY_DURATION) : 0;
+            return source.durationUs(format);
         }
 
         /** @return false when the track is exhausted */
         boolean writeSample(MediaMuxer muxer, MediaCodec.BufferInfo info) {
             buffer.clear();
             int size = extractor.readSampleData(buffer, 0);
-            if (size < 0) {
+            if (size < 0 || extractor.getSampleTime() >= source.endUs()) {
                 return false;
             }
             info.offset = 0;
             info.size = size;
-            info.presentationTimeUs = extractor.getSampleTime();
+            info.presentationTimeUs = outputTimeUs();
             int flags = 0;
             if ((extractor.getSampleFlags() & MediaExtractor.SAMPLE_FLAG_SYNC) != 0) {
                 flags |= MediaCodec.BUFFER_FLAG_KEY_FRAME;

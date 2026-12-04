@@ -51,9 +51,51 @@ public final class MusiclessFile {
         process(source, out, progress, removeMusic ? new MusiclessAudioProcessor(context) : null, skipSilence);
     }
 
-    /** Where a {@link MediaExtractor} reads from: a downloaded part, or a file from the phone. */
+    /**
+     * Where a {@link MediaExtractor} reads from: a downloaded part, or a file from the phone. A
+     * clip is a {@link #window} of it: samples from {@link #startUs()} up to {@link #endUs()} of
+     * the file's own time, written out from time 0.
+     */
     public interface Source {
         void open(MediaExtractor extractor) throws IOException;
+
+        default long startUs() {
+            return 0;
+        }
+
+        default long endUs() {
+            return Long.MAX_VALUE;
+        }
+
+        default Source window(long startUs, long endUs) {
+            Source whole = this;
+            return new Source() {
+                @Override public void open(MediaExtractor extractor) throws IOException { whole.open(extractor); }
+                @Override public long startUs() { return startUs; }
+                @Override public long endUs() { return endUs; }
+            };
+        }
+
+        /** Puts a just-selected track on its first sample at or after {@link #startUs()}. */
+        default void seekToStart(MediaExtractor extractor) {
+            long start = startUs();
+            if (start <= 0) {
+                return;
+            }
+            extractor.seekTo(start, MediaExtractor.SEEK_TO_PREVIOUS_SYNC);
+            // A clip's part file has no index to seek with: then this walks from its first chunk.
+            while (extractor.getSampleTime() >= 0 && extractor.getSampleTime() < start) {
+                extractor.advance();
+            }
+        }
+
+        /** The window's length, or the file's own when it has no window (0 when unknown). */
+        default long durationUs(MediaFormat format) {
+            if (endUs() != Long.MAX_VALUE) {
+                return endUs() - startUs();
+            }
+            return format.containsKey(MediaFormat.KEY_DURATION) ? format.getLong(MediaFormat.KEY_DURATION) : 0;
+        }
 
         static Source of(File file) {
             return extractor -> extractor.setDataSource(file.getPath());
@@ -84,7 +126,8 @@ public final class MusiclessFile {
         try {
             input.open(extractor);
             MediaFormat source = selectAudio(extractor);
-            long durationUs = source.containsKey(MediaFormat.KEY_DURATION) ? source.getLong(MediaFormat.KEY_DURATION) : 0;
+            input.seekToStart(extractor);
+            long durationUs = input.durationUs(source);
             decoder = MediaCodec.createDecoderByType(source.getString(MediaFormat.KEY_MIME));
             decoder.configure(source, null, null, 0);
             decoder.start();
@@ -111,11 +154,11 @@ public final class MusiclessFile {
                     int in = decoder.dequeueInputBuffer(0);
                     if (in >= 0) {
                         int size = extractor.readSampleData(decoder.getInputBuffer(in), 0);
-                        if (size < 0) {
+                        if (size < 0 || extractor.getSampleTime() >= input.endUs()) {
                             decoder.queueInputBuffer(in, 0, 0, 0, MediaCodec.BUFFER_FLAG_END_OF_STREAM);
                             extracted = true;
                         } else {
-                            decoder.queueInputBuffer(in, 0, size, extractor.getSampleTime(), 0);
+                            decoder.queueInputBuffer(in, 0, size, extractor.getSampleTime() - input.startUs(), 0);
                             extractor.advance();
                         }
                         moved = true;

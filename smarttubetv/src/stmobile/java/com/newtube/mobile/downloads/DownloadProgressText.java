@@ -35,6 +35,9 @@ final class DownloadProgressText {
                         ? context.getString(item.skipSilence ? R.string.mobile_download_audio_no_silence
                                 : R.string.mobile_download_audio_only)
                         : item.qualityLabel != null ? item.qualityLabel : "";
+                if (item.isClip()) {
+                    quality += com.newtube.mobile.ui.common.MetaSeparator.DOT + ClipTime.range(item.clipStartMs, item.clipEndMs);
+                }
                 String size = DownloadOptions.formatBytes(item.bytesTotal);
                 return size.isEmpty() || quality.isEmpty() ? quality + size
                         : quality + com.newtube.mobile.ui.common.MetaSeparator.DOT + size;
