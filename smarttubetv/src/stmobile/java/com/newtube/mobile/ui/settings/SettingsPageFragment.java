@@ -159,6 +159,7 @@ public final class SettingsPageFragment extends Fragment implements SettingsAdap
     public void onResume() {
         super.onResume();
         com.newtube.mobile.player.MusiclessModels.get(requireContext()).addListener(mMusiclessListener);
+        com.newtube.mobile.modesty.ModestyFilter.models(requireContext()).addListener(mMusiclessListener);
         // A sheet or another page may have changed a value; same rows, so they rebind in place.
         rebuild();
     }
@@ -166,6 +167,7 @@ public final class SettingsPageFragment extends Fragment implements SettingsAdap
     @Override
     public void onPause() {
         com.newtube.mobile.player.MusiclessModels.get(requireContext()).removeListener(mMusiclessListener);
+        com.newtube.mobile.modesty.ModestyFilter.models(requireContext()).removeListener(mMusiclessListener);
         super.onPause();
     }
 
