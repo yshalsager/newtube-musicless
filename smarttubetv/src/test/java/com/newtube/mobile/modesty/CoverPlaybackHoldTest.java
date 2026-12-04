@@ -81,6 +81,35 @@ public class CoverPlaybackHoldTest {
         assertEquals(List.of(true, false), changes);
     }
 
+    @Test public void seekBeforeTracksKeepsItsDeadline() {
+        Tracks video = tracks;
+        tracks = Tracks.EMPTY;
+        open();
+        seek(12_100, false);
+        advance(2_900);
+        seek(11_600, true);
+        assertEquals(List.of(), changes);
+        tracks = video;
+        hold.onTracksChanged(tracks);
+        assertEquals(List.of(true), changes);
+        advance(100);
+        assertEquals(List.of(true, false), changes);
+    }
+
+    @Test public void seekBeforeTracksChecksDecodedLandingInsteadOfStartupPosition() {
+        Tracks video = tracks;
+        tracks = Tracks.EMPTY;
+        open();
+        seek(12_100, false);
+        seek(11_600, true);
+        timeline.decodedFrame(11_800_000);
+        timeline.restart(11_800_000);
+        timeline.add(11_800_000, FaceTimeline.ALL);
+        tracks = video;
+        hold.onTracksChanged(tracks);
+        assertEquals(List.of(), changes);
+    }
+
     @Test public void adjustedSeekWaitsForDecodedFrameAtLanding() {
         seek(12_100, false);
         seek(11_600, true);

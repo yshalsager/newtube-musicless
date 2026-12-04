@@ -81,8 +81,11 @@ public final class CoverPlaybackHold implements Player.Listener {
         FaceTimeline timeline = activeAnalysis();
         if (timeline == null) return;
         startup = false;
-        deadline = SystemClock.uptimeMillis() + CAP_MS;
-        begin(player.getCurrentPosition(), false, timeline);
+        if (!seeking) {
+            deadline = SystemClock.uptimeMillis() + CAP_MS;
+            targetUs = player.getCurrentPosition() * 1_000;
+        }
+        begin(timeline);
     }
 
     @Override public void onPlayerError(PlaybackException error) { cancel(); }
@@ -90,15 +93,18 @@ public final class CoverPlaybackHold implements Player.Listener {
     @Override public void onPositionDiscontinuity(Player.PositionInfo oldPosition, Player.PositionInfo landing, int reason) {
         boolean adjusted = reason == Player.DISCONTINUITY_REASON_SEEK_ADJUSTMENT;
         if (!adjusted && reason != Player.DISCONTINUITY_REASON_SEEK) return;
+        if (adjusted && deadline == 0) return;
+        if (!adjusted && held == null) deadline = SystemClock.uptimeMillis() + CAP_MS;
         // Media3PlayerController has already retargeted the analysis, including pre-selection seeks.
+        seeking = true;
+        targetUs = landing.positionMs * 1_000;
         FaceTimeline timeline = activeAnalysis();
         if (timeline == null) {
             stopHolding("ineligible");
             return;
         }
         startup = false;
-        if (!adjusted && held == null) deadline = SystemClock.uptimeMillis() + CAP_MS;
-        begin(landing.positionMs, true, timeline);
+        begin(timeline);
     }
 
     @Nullable private FaceTimeline activeAnalysis() {
@@ -125,17 +131,15 @@ public final class CoverPlaybackHold implements Player.Listener {
         return analysis.apply(source);
     }
 
-    private void begin(long positionMs, boolean seeking, @Nullable FaceTimeline timeline) {
-        targetUs = positionMs * 1_000;
-        this.seeking = seeking;
-        if (timeline == null || SystemClock.uptimeMillis() >= deadline || timeline.readyForPlayback(targetUs, seeking)) {
+    private void begin(FaceTimeline timeline) {
+        if (SystemClock.uptimeMillis() >= deadline || timeline.readyForPlayback(targetUs, seeking)) {
             stopHolding("not-needed");
             return;
         }
         if (held == null) {
             startedAt = SystemClock.uptimeMillis();
             held = timeline;
-            Log.d("Modesty", "hold begin targetMs=" + positionMs + " seek=" + seeking);
+            Log.d("Modesty", "hold begin targetMs=" + targetUs / 1_000 + " seek=" + seeking);
             blockPlayback.accept(true);
         }
         check();
@@ -152,7 +156,7 @@ public final class CoverPlaybackHold implements Player.Listener {
     }
 
     private void cancel() {
-        startup = false;
+        startup = seeking = false;
         deadline = 0;
         stopHolding("cancel");
     }
