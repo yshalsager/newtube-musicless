@@ -1,6 +1,7 @@
 package com.newtube.mobile.modesty;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertSame;
 import static org.robolectric.Shadows.shadowOf;
 
 import android.app.Application;
@@ -17,6 +18,8 @@ import androidx.media3.common.Player;
 import androidx.media3.common.TrackGroup;
 import androidx.media3.common.TrackSelectionParameters;
 import androidx.media3.common.Tracks;
+
+import com.newtube.mobile.player.MusiclessDownloadGate;
 
 import org.junit.After;
 import org.junit.Before;
@@ -40,6 +43,8 @@ public class CoverPlaybackHoldTest {
     private final FaceTimeline timeline = new FaceTimeline();
     private final List<Boolean> changes = new ArrayList<>();
     private FaceTimeline active = timeline;
+    private final MusiclessDownloadGate gate = new MusiclessDownloadGate();
+    private boolean musiclessWaiting, playing = true;
     private MediaItem item;
     private Tracks tracks;
     private boolean live, disabled;
@@ -64,7 +69,10 @@ public class CoverPlaybackHoldTest {
                     case "getPlayerError", "addListener", "removeListener" -> null;
                     default -> throw new AssertionError(method);
                 });
-        hold = new CoverPlaybackHold(context, player, true, changes::add, tag -> active);
+        hold = new CoverPlaybackHold(context, player, true, covering -> {
+            changes.add(covering);
+            playing = gate.update(covering || musiclessWaiting, playing);
+        }, tag -> active);
     }
 
     @After public void tearDown() { hold.release(); }
@@ -170,6 +178,37 @@ public class CoverPlaybackHoldTest {
         assertCancels(hold::release);
     }
 
+    @Test public void releasingCoverKeepsMusiclessBlockedAndPreservesPauseIntent() {
+        seek(5_000, false);
+        assertEquals(false, playing);
+        musiclessWaiting = true;
+        advance(3_000);
+        assertEquals(List.of(true, false), changes);
+        assertEquals(false, playing);
+        assertEquals(true, gate.isBlocked());
+        playing = gate.request(false);
+        assertEquals(false, gate.update(false, playing));
+    }
+
+    @Test public void nsfwWaitsForLookaheadAndTimeoutStillCoversUnknownFrames() {
+        active = new FaceTimeline(ModestyFilter.OFF, FaceTimeline.FACE, true);
+        active.add(0, FaceTimeline.NONE);
+        seek(0, false);
+        advance(40);
+        assertEquals(List.of(true), changes);
+        active.add(FaceTimeline.NSFW_BEFORE_US, FaceTimeline.NONE);
+        advance(40);
+        assertEquals(List.of(true, false), changes);
+        assertEquals(true, playing);
+
+        active.restart(5_000_000);
+        active.add(5_000_000, FaceTimeline.NONE);
+        seek(5_000, false);
+        advance(3_000);
+        assertEquals(List.of(true, false, true, false), changes);
+        assertSame(FaceTimeline.ALL, active.boxesAt(5_000_000));
+    }
+
     @Test public void analyzerLossUnblocks() {
         seek(5_000, false);
         active = null;
@@ -193,7 +232,7 @@ public class CoverPlaybackHoldTest {
     }
 
     private void seek(long ms, boolean adjusted) {
-        timeline.seek(ms * 1_000);
+        if (active != null) active.seek(ms * 1_000);
         Player.PositionInfo landing = new Player.PositionInfo(null, 0, item, null, 0, ms, ms, C.INDEX_UNSET, C.INDEX_UNSET);
         hold.onPositionDiscontinuity(landing, landing, adjusted ? Player.DISCONTINUITY_REASON_SEEK_ADJUSTMENT
                 : Player.DISCONTINUITY_REASON_SEEK);
