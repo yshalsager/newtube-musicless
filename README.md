@@ -121,6 +121,19 @@ It takes the cautious side:
 
 Details: **[docs/modesty/README.md](docs/modesty/README.md)**.
 
+## NewTube Musicless or Sawn?
+
+[Sawn](https://github.com/yshalsager/sawn) is the same developer's WizeStream fork. | | NewTube Musicless | Sawn |
+|:--|:--|:--|
+| Built on | NewTube / SmartTube | WizeStream / NewPipe |
+| Sources | YouTube | YouTube, SoundCloud, podcasts, live radio and TV, plugins (incl. Quran recitations and lessons), your files |
+| Account | Sign in to your YouTube account: its subscriptions, history and recommendations | No account: subscriptions and history stay on the phone; subscriptions can be imported |
+| Devices | Phones | Phones and Android TV |
+| Remove music, Cover people | Same engine and models | Same engine and models |
+
+Want your YouTube account and its recommendations? NewTube Musicless. No Google account, more than
+YouTube, or a TV? Sawn. They install side by side.
+
 ## بالعربية
 
 **NewTube Musicless** نسخة من تطبيق NewTube (المبني على SmartTube) تُزيل الموسيقى من فيديوهات
@@ -151,6 +164,10 @@ Details: **[docs/modesty/README.md](docs/modesty/README.md)**.
 
 تنبيه: يُبقي التطبيق كل الأصوات البشرية بما فيها الغناء، ويُزيل معظم الإيقاع كالدف. عند أول
 تشغيل يُنزَّل نموذج الأصوات (نحو 35 ميغابايت) مرة واحدة.
+
+**الفرق عن [صَوْن](https://github.com/yshalsager/sawn)**: كلاهما من المطوّر نفسه وبالمحرّك نفسه لإزالة الموسيقى وتغطية
+الأشخاص. NewTube Musicless ليوتيوب فقط وعلى الهاتف فقط، مع تسجيل الدخول بحسابك. أما صَوْن فبلا حساب
+(مع استيراد الاشتراكات)، ويضمّ خدمات أكثر ودليلًا لتلاوات القرآن والدروس، ويعمل على الهاتف والتلفاز.
 
 **التنزيل**: ملف `arm64-v8a` من [آخر إصدار](https://github.com/yshalsager/newtube-musicless/releases/latest).
 
