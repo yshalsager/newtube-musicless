@@ -27,7 +27,8 @@ public final class SabrProofDecoderTest {
     @Test
     public void localFixtureDecodesVideoAndAudioToBuffers() throws IOException {
         Context target = InstrumentationRegistry.getInstrumentation().getTargetContext();
-        assertEquals("io.github.aleixrodriala.arc", target.getPackageName());
+        // Debug builds add ".debug" to the id.
+        assertTrue(target.getPackageName(), target.getPackageName().startsWith("io.github.aleixrodriala.arc"));
         byte[] data = readFixture(target);
 
         verifyAndReport(SabrProofDecoder.decode(data, true), true);

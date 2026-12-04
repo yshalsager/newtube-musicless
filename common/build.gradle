@@ -18,6 +18,8 @@ android {
     testOptions.unitTests.includeAndroidResources = true
 
     defaultConfig {
+        // Musicless fork defaults (see smarttubetv/build.gradle -PforkAppId).
+        buildConfigField "boolean", "MUSICLESS_FORK", project.hasProperty("forkAppId") ? "true" : "false"
         minSdk = project.ext.minSdkVersion
         targetSdk = project.ext.targetSdkVersion
         versionCode 10
@@ -28,6 +30,10 @@ android {
     }
 
     buildTypes {
+        debug {
+            // Musicless fork: debug builds use the release defaults too (smarttubetv/build.gradle).
+            buildConfigField "boolean", "MUSICLESS_FORK", "true"
+        }
         release {
             minifyEnabled false
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
