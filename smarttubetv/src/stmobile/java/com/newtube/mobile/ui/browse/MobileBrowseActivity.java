@@ -922,6 +922,8 @@ public class MobileBrowseActivity extends MobileActivity
         CastPickerLauncher.handlePermissionResult(this, requestCode, CastPickerLauncher::presentPlain);
     }
 
+    private static final int REQUEST_OPEN_FILE = 7301;
+
     /**
      * Settings entry point: the phone Settings screen (issue #2). Until 1.14 this rendered
      * AppDataSourceManager's TV categories through the AppDialog renderer; the tree now lives in
@@ -1103,8 +1105,18 @@ public class MobileBrowseActivity extends MobileActivity
         }
 
         addYouDivider();
+        addYouRow(R.drawable.ic_mobile_folder_open, getString(R.string.mobile_open_file),
+                () -> startActivityForResult(com.newtube.mobile.localmedia.LocalMedia.pickIntent(), REQUEST_OPEN_FILE));
         addYouRow(R.drawable.ic_mobile_settings, getString(R.string.header_settings),
                 this::openSettings);
+    }
+
+    @Override
+    protected void onActivityResult(int requestCode, int resultCode, @Nullable Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode == REQUEST_OPEN_FILE && resultCode == RESULT_OK && data != null && data.getData() != null) {
+            com.newtube.mobile.localmedia.LocalMedia.play(this, data.getData());
+        }
     }
 
     private void addYouSectionRow(BrowseSection section) {
@@ -1381,6 +1393,11 @@ public class MobileBrowseActivity extends MobileActivity
         DownloadItem download = DownloadsBridge.instance(this).itemFor(video);
         if (download != null && !download.isDone()) {
             DownloadMenu.show(this, download);
+            return;
+        }
+        // A phone file saved without music has no YouTube id for the presenter to route by.
+        if (download != null && download.isFromPhone()) {
+            DownloadMenu.play(this, download);
             return;
         }
 

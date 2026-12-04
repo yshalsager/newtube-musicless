@@ -434,6 +434,7 @@ public class MobilePlaybackActivity extends MobileActivity
     // Picture-in-Picture play/pause RemoteAction wiring.
     private static final String ACTION_PIP_TOGGLE = "com.newtube.mobile.action.PIP_TOGGLE";
     private static final int PIP_REQUEST_TOGGLE = 700;
+    private static final int REQUEST_SUBTITLE_FILE = 7302;
     /** Sentinel for {@link #mPrePipOrientation}: no orientation was captured. */
     private static final int ORIENTATION_NONE = Integer.MIN_VALUE;
     private BroadcastReceiver mPipReceiver;
@@ -6710,6 +6711,15 @@ public class MobilePlaybackActivity extends MobileActivity
         if (mRelatedSkeleton == null) {
             return;
         }
+        Video video = getVideo();
+        if (video != null && video.videoId == null && video.isLocal()) {
+            // NEWTUBE(local-media): a file from the phone has no "Up next" feed to wait for.
+            hideRelatedSkeleton();
+            if (mWatchRelatedLabel != null) {
+                mWatchRelatedLabel.setVisibility(View.GONE);
+            }
+            return;
+        }
         mRelatedSkeleton.setVisibility(View.VISIBLE); // it shimmers itself (ShimmerLinearLayout)
         Utils.removeCallbacks(mHideSkeletonTimeout);
         Utils.postDelayed(mHideSkeletonTimeout, SKELETON_TIMEOUT_MS);
@@ -7602,8 +7612,16 @@ public class MobilePlaybackActivity extends MobileActivity
                 dialog.dismiss();
             });
         }
+        Video playing = getVideo();
+        boolean local = playing != null && playing.isLocal();
+        if (local) {
+            addQualityRow(trackList, getString(R.string.mobile_captions_add_file), false, () -> {
+                dialog.dismiss();
+                startActivityForResult(com.newtube.mobile.localmedia.SubtitleFile.pickIntent(), REQUEST_SUBTITLE_FILE);
+            });
+        }
 
-        if (tracks.isEmpty()) {
+        if (tracks.isEmpty() && !local) {
             content.findViewById(R.id.captions_sheet_empty).setVisibility(View.VISIBLE);
         }
 
@@ -7617,6 +7635,63 @@ public class MobilePlaybackActivity extends MobileActivity
         });
 
         showPlayerSheet(dialog);
+    }
+
+    @Override
+    protected void onActivityResult(int requestCode, int resultCode, @Nullable Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode == REQUEST_SUBTITLE_FILE && resultCode == RESULT_OK && data != null && data.getData() != null) {
+            loadSubtitleFile(data.getData());
+        }
+    }
+
+    /** Copies the picked file off the main thread, adds it to the playing file and turns it on. */
+    private void loadSubtitleFile(android.net.Uri uri) {
+        Video target = getVideo();
+        String targetUri = target != null ? target.localUri : null;
+        new Thread(() -> {
+            String name = com.newtube.mobile.localmedia.LocalMedia.displayName(this, uri);
+            String mimeType = com.newtube.mobile.localmedia.SubtitleFile.mimeType(name);
+            java.io.File copy = null;
+            if (mimeType != null) {
+                try {
+                    copy = com.newtube.mobile.localmedia.SubtitleFile.copyAsUtf8(this, uri, name);
+                } catch (java.io.IOException | SecurityException e) {
+                    android.util.Log.w("SubtitleFile", "subtitle file " + uri + ": " + e);
+                }
+            }
+            java.io.File file = copy;
+            runOnUiThread(() -> {
+                Video playing = getVideo();
+                if (isFinishing() || playing == null || !Helpers.equals(targetUri, playing.localUri)) {
+                    return; // another file was opened while this one was copying
+                }
+                if (mimeType == null) {
+                    android.widget.Toast.makeText(this, R.string.mobile_captions_file_unsupported, android.widget.Toast.LENGTH_LONG).show();
+                } else if (file == null || mExoPlayerController == null
+                        || !mExoPlayerController.addSubtitleFile(android.net.Uri.fromFile(file), mimeType, name)) {
+                    android.widget.Toast.makeText(this, R.string.mobile_captions_file_failed, android.widget.Toast.LENGTH_LONG).show();
+                } else {
+                    selectSubtitleWhenLoaded(name, 20);
+                }
+            });
+        }, "subtitle-file").start();
+    }
+
+    /** The reopened source lists its tracks a moment later; select the added one then. */
+    private void selectSubtitleWhenLoaded(String label, int triesLeft) {
+        List<FormatItem> formats = getSubtitleFormats();
+        if (formats != null) {
+            for (FormatItem item : formats) {
+                if (isCaptionTrack(item) && label.equals(item.getLanguage())) {
+                    applyCaptionFormat(item);
+                    return;
+                }
+            }
+        }
+        if (triesLeft > 0 && !isFinishing()) {
+            mSubtitlesButton.postDelayed(() -> selectSubtitleWhenLoaded(label, triesLeft - 1), 250);
+        }
     }
 
     /** Trailing value for the gear menu's Subtitles row: the active track, or "Off". */
@@ -7855,6 +7930,16 @@ public class MobilePlaybackActivity extends MobileActivity
             mWatchTitle.setText(item.getTitleFull());
         }
         updateDownloadPill();
+        // A file from the phone (LocalMedia) has no YouTube id: no likes, share, save or channel.
+        // Its action row keeps only "Save without music" (updateDownloadPill shows or hides the row).
+        boolean youTube = item.videoId != null;
+        for (int id : new int[] {R.id.mobile_watch_rating, R.id.mobile_watch_share, R.id.mobile_watch_save}) {
+            findViewById(id).setVisibility(youTube ? View.VISIBLE : View.GONE);
+        }
+        if (youTube) {
+            findViewById(R.id.mobile_watch_actions).setVisibility(View.VISIBLE);
+        }
+        findViewById(R.id.mobile_watch_channel_row).setVisibility(youTube ? View.VISIBLE : View.GONE);
         // Channel name has the same bare-reload-Video blanking problem as the title above.
         if (isNewVideo || !TextUtils.isEmpty(item.getAuthor())) {
             mWatchChannelName.setText(item.getAuthor());
@@ -8274,10 +8359,13 @@ public class MobilePlaybackActivity extends MobileActivity
     @Nullable
     private DownloadItem currentDownload() {
         Video video = getVideo();
-        if (video == null || video.videoId == null) {
+        if (video == null) {
             return null;
         }
         DownloadRegistry registry = DownloadRegistry.instance(this);
+        if (video.videoId == null) {
+            return video.isLocal() ? registry.findForPhoneFile(video.localUri) : null;
+        }
         DownloadItem active = registry.findActive(video.videoId);
         return active != null ? active : registry.findDone(video.videoId, DownloadOption.KIND_VIDEO);
     }
@@ -8303,11 +8391,28 @@ public class MobilePlaybackActivity extends MobileActivity
 
     private void onDownloadTapped() {
         DownloadItem item = currentDownload();
+        Video video = getVideo();
         if (item != null) {
             DownloadMenu.show(this, item);
+        } else if (isPhoneFile(video)) {
+            saveWithoutMusic(video);
         } else {
-            VideoDownloads.request(this, getVideo());
+            VideoDownloads.request(this, video);
         }
+    }
+
+    private static boolean isPhoneFile(@Nullable Video video) {
+        return video != null && video.videoId == null && video.isLocal();
+    }
+
+    /** NEWTUBE(local-media): a copy of this phone file without its music, made like a download. */
+    private void saveWithoutMusic(Video video) {
+        android.net.Uri uri = android.net.Uri.parse(video.localUri);
+        String type = getContentResolver().getType(uri);
+        String title = video.title != null ? video.title.replaceFirst("\\.[A-Za-z0-9]{2,5}$", "").trim() : "";
+        com.newtube.mobile.downloads.MobileDownloadService.enqueue(this, DownloadItem.fromPhone(video.localUri,
+                title.isEmpty() ? "musicless" : title, type != null && type.startsWith("audio/")));
+        updateDownloadPill();
     }
 
     /**
@@ -8322,23 +8427,33 @@ public class MobilePlaybackActivity extends MobileActivity
         runOnUiThread(() -> {
             Video video = getVideo();
             DownloadItem item = currentDownload();
-            boolean offered = VideoDownloads.canDownload(video) || (video != null && video.isLocal()) || item != null;
+            boolean phone = isPhoneFile(video);
+            // A phone file is offered "Save without music" unless it is itself a copy without music.
+            boolean offered = phone
+                    ? item != null || !DownloadRegistry.instance(this).isVoicesOnly(video.localUri)
+                    : VideoDownloads.canDownload(video) || (video != null && video.isLocal()) || item != null;
             mWatchDownload.setVisibility(offered ? View.VISIBLE : View.GONE);
+            if (phone) {
+                findViewById(R.id.mobile_watch_actions).setVisibility(offered ? View.VISIBLE : View.GONE);
+            }
             if (!offered) {
                 return;
             }
             if (item != null && item.isDone()) {
                 mWatchDownloadIcon.setImageResource(R.drawable.ic_watch_downloaded);
-                mWatchDownloadLabel.setText(R.string.mobile_download_pill_downloaded);
+                mWatchDownloadLabel.setText(phone ? R.string.mobile_download_pill_saved : R.string.mobile_download_pill_downloaded);
             } else if (item != null && item.state == DownloadItem.STATE_DOWNLOADING && item.progressPercent() >= 0) {
                 mWatchDownloadIcon.setImageResource(R.drawable.ic_watch_download);
                 mWatchDownloadLabel.setText(item.progressPercent() + "%");
+            } else if (item != null && item.state == DownloadItem.STATE_PROCESSING && item.musicPercent >= 0) {
+                mWatchDownloadIcon.setImageResource(R.drawable.ic_watch_download);
+                mWatchDownloadLabel.setText(item.musicPercent + "%");
             } else if (item != null && item.isActive()) {
                 mWatchDownloadIcon.setImageResource(R.drawable.ic_watch_download);
                 mWatchDownloadLabel.setText(R.string.mobile_download_badge_queued);
             } else {
                 mWatchDownloadIcon.setImageResource(R.drawable.ic_watch_download);
-                mWatchDownloadLabel.setText(R.string.dialog_download);
+                mWatchDownloadLabel.setText(phone ? R.string.mobile_save_without_music : R.string.dialog_download);
             }
         });
     }

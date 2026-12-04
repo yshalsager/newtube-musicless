@@ -714,6 +714,7 @@
                 <!-- NEWTUBE(touch): no top margin - the meta row above (48dp tall now) and the pills'
                      own 6dp inset hold the old spacing. -->
                 <HorizontalScrollView
+                    android:id="@+id/mobile_watch_actions"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="0dp"
@@ -729,6 +730,7 @@
 
                     <!-- padding 0: an inset background otherwise becomes the view's padding. -->
                     <LinearLayout
+                        android:id="@+id/mobile_watch_rating"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:background="@drawable/mobile_watch_pill_bg_touch"
