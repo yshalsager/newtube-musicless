@@ -72,7 +72,7 @@ public final class FaceTimeline {
         if (seekUs < 0 || Math.abs(timeUs - seekUs) > SPAN_US) return;
         seekUs = -1;
         seekFrameUs = timeUs;
-        if (!analyzed(timeUs)) wantedUs = timeUs;
+        if (!analyzed(timeUs) || !hasSamplesThrough(timeUs, timeUs)) wantedUs = timeUs;
     }
 
     public FaceTimeline() { this(EVERYONE); }

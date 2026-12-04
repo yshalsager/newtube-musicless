@@ -60,6 +60,19 @@ public class ModestyLogicTest {
     }
 
     @Test
+    public void seekQueuesAnAnalysisGapButDoesNotRestartForNsfwLookahead() {
+        FaceTimeline t = new FaceTimeline(ModestyFilter.OFF, FaceTimeline.FACE, true);
+        t.add(0, FaceTimeline.NONE);
+        t.add(1_000_000, FaceTimeline.NONE);
+        t.seek(500_000);
+        t.decodedFrame(500_000);
+        assertEquals(500_000, t.takeWanted());
+        t.seek(1_000_000);
+        t.decodedFrame(1_000_000);
+        assertEquals(-1, t.takeWanted());
+    }
+
+    @Test
     public void onlyFramesFromTheBoundSourceUseTheTimeline() {
         Object source = new Object();
         FaceTimeline t = new FaceTimeline(FaceTimeline.EVERYONE, FaceTimeline.FACE, false, source);
