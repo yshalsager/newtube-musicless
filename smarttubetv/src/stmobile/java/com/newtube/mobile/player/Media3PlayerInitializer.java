@@ -325,6 +325,7 @@ public class Media3PlayerInitializer {
     /** The debug-only offline fixture opts in explicitly without altering any global property. */
     ExoPlayer createPlayer(DefaultTrackSelector trackSelector, BandwidthMeter bandwidthMeter,
             boolean enablePreloading) {
+        if (MusiclessPrefs.isOn(mContext)) MusiclessModelHolder.preload(mContext);
         LoadControl loadControl = createPlayerLoadControl();
         mPreloadManagerBuilder = null;
         mPreloadTrackSelector = null;
@@ -479,6 +480,19 @@ public class Media3PlayerInitializer {
         }
 
         private static int sDebugDecoderFailuresLeft = 4;
+
+        @Override
+        protected androidx.media3.exoplayer.audio.AudioSink buildAudioSink(Context context,
+                boolean enableFloatOutput, boolean enableAudioOutputPlaybackParams) {
+            if (!MusiclessPrefs.isOn(context)) {
+                return super.buildAudioSink(context, enableFloatOutput, enableAudioOutputPlaybackParams);
+            }
+            NetPath.log("musicless enabled: prototype withheld vocals; VOD only, device sync unverified");
+            return new MusiclessAudioSink(
+                    new androidx.media3.exoplayer.audio.DefaultAudioSink.Builder(context)
+                            .setEnableFloatOutput(false).build(),
+                    new MusiclessAudioProcessor(context));
+        }
 
         @Override
         protected void buildAudioRenderers(Context context, int extensionRendererMode,
