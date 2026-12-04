@@ -113,23 +113,18 @@ final class FaceAnalyzer {
         try {
             while (local != null && !local.version.playerReady() && !stopped) Thread.sleep(100);
             if (stopped || (local != null && local.version.invalid())) return;
-            // Verify a local copy before model initialization, so startup may hold only verified files.
-            MediaFormat format = local != null ? source.open(startUs) : null;
-            if (local != null && format == null) {
-                unavailable = true;
-                return;
-            }
             ModestyFilter.models(context).awaitReady();
             if (stopped) return;
-            if (timeline.wantsFaces()) yunet = new YuNet(context);
-            if (timeline.wantsVotes()) voter = new GenderVoter(context);
-            if (timeline.wantsPeople()) persons = new PersonDetector(context);
-            if (timeline.wantsNsfw()) nsfw = new NsfwDetector(context);
-            if (local == null) format = source.open(startUs);
+            // Do not open or start the local identity check before a potentially long download.
+            MediaFormat format = source.open(startUs);
             if (format == null) {
                 unavailable = true;
                 return;
             }
+            if (timeline.wantsFaces()) yunet = new YuNet(context);
+            if (timeline.wantsVotes()) voter = new GenderVoter(context);
+            if (timeline.wantsPeople()) persons = new PersonDetector(context);
+            if (timeline.wantsNsfw()) nsfw = new NsfwDetector(context);
             int rotation = format.containsKey(MediaFormat.KEY_ROTATION) ? format.getInteger(MediaFormat.KEY_ROTATION) : 0;
             format.setInteger(MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatYUV420Flexible);
             codec = MediaCodec.createDecoderByType(format.getString(MediaFormat.KEY_MIME));
