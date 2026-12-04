@@ -110,6 +110,7 @@ import com.newtube.mobile.casting.CastPickerLauncher;
 import com.newtube.mobile.casting.CastSessionManager;
 import com.newtube.mobile.casting.CastTarget;
 import com.newtube.mobile.casting.CastVolumeKeys;
+import com.newtube.mobile.modesty.CoverPlaybackHold;
 import com.newtube.mobile.player.Media3DebugInfoManager;
 import com.newtube.mobile.player.Media3PlayerController;
 import com.newtube.mobile.player.Media3PlayerInitializer;
@@ -1357,6 +1358,10 @@ public class MobilePlaybackActivity extends MobileActivity
 
         // Our own lightweight UI listener (separate from ExoPlayerController's): drives the
         // buffering spinner, the play/pause/replay icon and the end-of-video state.
+        mCoverPlaybackHold = new CoverPlaybackHold(this, mPlayer, !mIsStopped, holding -> {
+            mCoverHolding = holding;
+            updatePlaybackGate();
+        });
         mPlayer.addListener(mUiPlayerListener);
 
         // Apply the user's subtitle style to the PlayerView's built-in SubtitleView (see gap #2).
@@ -1386,7 +1391,12 @@ public class MobilePlaybackActivity extends MobileActivity
 
     private void destroyPlayerObjects() {
         mMusiclessListening = false;
+        if (mCoverPlaybackHold != null) {
+            mCoverPlaybackHold.release();
+            mCoverPlaybackHold = null;
+        }
         mMusiclessGate.reset();
+        mMusiclessUnavailable = false;
         com.newtube.mobile.player.MusiclessHold.removeListener(mMusiclessHoldListener);
         com.newtube.mobile.player.MusiclessModels.get(this).removeListener(mMusiclessModelListener);
         mMusiclessUi.removeCallbacks(mShowMusiclessHold);
@@ -1461,6 +1471,7 @@ public class MobilePlaybackActivity extends MobileActivity
     protected void onStart() {
         super.onStart();
         mIsStopped = false;
+        if (mCoverPlaybackHold != null) mCoverPlaybackHold.setForeground(true);
         applyKeepScreenOn(isActivelyPlaying());
         startProgressUpdates();
         if (mControlsVisible) {
@@ -1632,6 +1643,7 @@ public class MobilePlaybackActivity extends MobileActivity
         super.onStop();
 
         mIsStopped = true;
+        if (mCoverPlaybackHold != null) mCoverPlaybackHold.setForeground(false);
         MobileSheets.setPlayerShown(false, false); // onResume's bars pass sets it again
         applyKeepScreenOn(false); // a hidden window must not hold the screen; onStart re-applies
         stopProgressUpdates();
@@ -6442,6 +6454,8 @@ public class MobilePlaybackActivity extends MobileActivity
     /** NEWTUBE(motion): the buffering spinner's state, see showProgressBar. */
     private boolean mSpinnerShown;
     private boolean mStockProgress, mMusiclessRawHold, mMusiclessShowHold, mMusiclessHoldScheduled, mMusiclessListening;
+    private CoverPlaybackHold mCoverPlaybackHold;
+    private boolean mCoverHolding, mMusiclessUnavailable;
     private final com.newtube.mobile.player.MusiclessDownloadGate mMusiclessGate =
             new com.newtube.mobile.player.MusiclessDownloadGate();
     private final android.os.Handler mMusiclessUi = new android.os.Handler(android.os.Looper.getMainLooper());
@@ -6459,15 +6473,11 @@ public class MobilePlaybackActivity extends MobileActivity
         if (!mMusiclessListening) return;
         boolean unavailable = mMusiclessOn && com.newtube.mobile.player.MusiclessModels.get(this).status
                 != com.newtube.mobile.player.MusiclessModels.Status.READY;
-        boolean wasBlocked = mMusiclessGate.isBlocked();
-        boolean actualPlay = mPlayer != null && mPlayer.getPlayWhenReady();
-        boolean effectivePlay = mMusiclessGate.update(unavailable, actualPlay);
-        if (wasBlocked && !unavailable && mMusiclessOn) {
+        if (mMusiclessUnavailable && !unavailable && mMusiclessOn) {
             com.newtube.mobile.player.MusiclessModelHolder.preload(this);
         }
-        if (mPlayer != null && effectivePlay != actualPlay) {
-            mExoPlayerController.setPlayWhenReady(effectivePlay);
-        }
+        mMusiclessUnavailable = unavailable;
+        updatePlaybackGate();
         boolean waiting = mMusiclessOn && (mMusiclessRawHold || unavailable);
         if (!waiting) {
             mMusiclessUi.removeCallbacks(mShowMusiclessHold);
@@ -6478,6 +6488,15 @@ public class MobilePlaybackActivity extends MobileActivity
         } else if (!mMusiclessHoldScheduled) {
             mMusiclessHoldScheduled = true;
             mMusiclessUi.postDelayed(mShowMusiclessHold, 300);
+        }
+    }
+
+    private void updatePlaybackGate() {
+        if (!mMusiclessListening) return;
+        boolean actualPlay = mPlayer != null && mPlayer.getPlayWhenReady();
+        boolean effectivePlay = mMusiclessGate.update(mMusiclessUnavailable || mCoverHolding, actualPlay);
+        if (mPlayer != null && effectivePlay != actualPlay) {
+            mExoPlayerController.setPlayWhenReady(effectivePlay);
         }
     }
 

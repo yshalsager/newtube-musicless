@@ -57,7 +57,9 @@ final class FaceAnalyzer {
     private final Context context;
     private final Source source;
     private final FaceTimeline timeline;
-    private volatile boolean stopped;
+    private volatile boolean stopped, unavailable;
+
+    boolean available() { return !stopped && !unavailable; }
     private Thread thread;
 
     FaceAnalyzer(Context context, Source source, FaceTimeline timeline) {
@@ -86,6 +88,7 @@ final class FaceAnalyzer {
             } catch (InterruptedException e) {
                 return; // stopped
             } catch (Exception | LinkageError e) {
+                unavailable = true;
                 if (stopped) return;
                 // No verdict survives unavailable codec or native runtime.
                 Log.e(TAG, "analyzer failed, attempt " + attempt, e);
@@ -110,19 +113,29 @@ final class FaceAnalyzer {
         try {
             while (local != null && !local.version.playerReady() && !stopped) Thread.sleep(100);
             if (stopped || (local != null && local.version.invalid())) return;
+            // Verify a local copy before model initialization, so startup may hold only verified files.
+            MediaFormat format = local != null ? source.open(startUs) : null;
+            if (local != null && format == null) {
+                unavailable = true;
+                return;
+            }
             ModestyFilter.models(context).awaitReady();
             if (stopped) return;
             if (timeline.wantsFaces()) yunet = new YuNet(context);
             if (timeline.wantsVotes()) voter = new GenderVoter(context);
             if (timeline.wantsPeople()) persons = new PersonDetector(context);
             if (timeline.wantsNsfw()) nsfw = new NsfwDetector(context);
-            MediaFormat format = source.open(startUs);
-            if (format == null) return;
+            if (local == null) format = source.open(startUs);
+            if (format == null) {
+                unavailable = true;
+                return;
+            }
             int rotation = format.containsKey(MediaFormat.KEY_ROTATION) ? format.getInteger(MediaFormat.KEY_ROTATION) : 0;
             format.setInteger(MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatYUV420Flexible);
             codec = MediaCodec.createDecoderByType(format.getString(MediaFormat.KEY_MIME));
             codec.configure(format, null, null, 0);
             codec.start();
+            unavailable = false;
             Log.i(TAG, "analyzer start " + format.getInteger(MediaFormat.KEY_WIDTH) + "x"
                     + format.getInteger(MediaFormat.KEY_HEIGHT) + " rotation=" + rotation + " codec=" + codec.getName());
 

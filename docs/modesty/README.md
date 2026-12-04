@@ -42,7 +42,11 @@ FaceAnalyzer (second decoder, ahead of playback) ──samples──> FaceTimeli
   mismatch, or detected change (including a different file on reopen) keeps the whole frame covered
   for the rest of that playback. Local videos on Android 7 through 8.0 stay fully covered because
   those versions do not expose sub-second file timestamps.
-- Live video, SABR, and other unverified sources stay fully covered.
+- On open and after a seek (including a keyframe adjustment), verified local video and eligible
+  YouTube DASH can briefly hold playback while analysis catches up. The hold shares the Musicless
+  playback gate and lasts at most 3 seconds. Audio-only playback never holds. On timeout, any
+  still-unknown frames remain covered whole.
+- Live video, SABR, and other unverified sources stay fully covered without a hold.
 
 ## Pictures
 

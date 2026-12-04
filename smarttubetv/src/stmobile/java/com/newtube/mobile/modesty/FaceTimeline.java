@@ -60,16 +60,18 @@ public final class FaceTimeline {
     private long fromUs = Long.MAX_VALUE, untilUs = Long.MIN_VALUE;
     private volatile long lastDrawnUs;
     private long wantedUs = -1;
-    private long seekUs = -1;
+    private long seekUs = -1, seekFrameUs = -1;
 
     synchronized void seek(long targetUs) {
         seekUs = targetUs;
+        seekFrameUs = -1;
         wantedUs = -1;
     }
 
     synchronized void decodedFrame(long timeUs) {
         if (seekUs < 0 || Math.abs(timeUs - seekUs) > SPAN_US) return;
         seekUs = -1;
+        seekFrameUs = timeUs;
         if (!analyzed(timeUs)) wantedUs = timeUs;
     }
 
@@ -259,7 +261,7 @@ public final class FaceTimeline {
         lastDrawnUs = timeUs;
         if (!permitsSamples()) return ALL;
         long ahead = nsfw && !still ? NSFW_BEFORE_US : 0;
-        if (samples.isEmpty() || timeUs < fromUs || timeUs > untilUs - ahead) {
+        if (!windowCovers(timeUs, ahead)) {
             if (timeUs < fromUs - RESTART_BEHIND_US || timeUs > untilUs + RESTART_AHEAD_US) wantedUs = timeUs;
             return ALL;
         }
@@ -397,6 +399,16 @@ public final class FaceTimeline {
 
     /** Whether {@code timeUs} is in the analyzed range. */
     synchronized boolean analyzed(long timeUs) { return permitsSamples() && timeUs >= fromUs && timeUs <= untilUs; }
+
+    synchronized boolean readyForPlayback(long positionUs, boolean seek) {
+        long timeUs = seek && seekFrameUs >= 0 ? seekFrameUs : positionUs;
+        long ahead = nsfw ? NSFW_BEFORE_US : 0;
+        return permitsSamples() && windowCovers(timeUs, ahead) && hasSamplesThrough(timeUs, timeUs + ahead);
+    }
+
+    private boolean windowCovers(long timeUs, long ahead) {
+        return !samples.isEmpty() && timeUs >= fromUs && timeUs <= untilUs - ahead;
+    }
 
     private static final class Sample {
         final float[] boxes;

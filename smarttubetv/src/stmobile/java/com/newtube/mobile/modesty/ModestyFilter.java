@@ -112,6 +112,18 @@ public final class ModestyFilter {
 
     static FaceTimeline currentTimeline() { return timeline; }
 
+    @Nullable static synchronized FaceTimeline analysisForHold(Object source) {
+        if (analyzer == null || !analyzer.available()) return null;
+        if (source instanceof LocalVideoVersion && !((LocalVideoVersion) source).permitsSamples()) return null;
+        return timelineFor(source);
+    }
+
+    @Nullable static Object sourceOf(androidx.media3.common.Format format) {
+        if (format.metadata == null) return null;
+        Object local = format.metadata.getFirstEntryOfType(LocalVideoVersion.class);
+        return local != null ? local : format.metadata.getFirstEntryOfType(Stream.class);
+    }
+
     @Nullable static FaceTimeline timelineFor(Object source) {
         FaceTimeline current = timeline;
         return current.matches(source) ? current : null;

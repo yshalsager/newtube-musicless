@@ -156,9 +156,7 @@ final class CensorRenderer implements SurfaceTexture.OnFrameAvailableListener, V
         synchronized (releaseNs) {
             releaseNs[nextTime] = releaseTimeNs;
             mediaUs[nextTime] = presentationTimeUs;
-            Object source = format.metadata == null ? null : format.metadata.getFirstEntryOfType(LocalVideoVersion.class);
-            sources[nextTime] = source != null || format.metadata == null ? source
-                    : format.metadata.getFirstEntryOfType(ModestyFilter.Stream.class);
+            sources[nextTime] = ModestyFilter.sourceOf(format);
             nextTime = (nextTime + 1) % TIMES;
         }
     }

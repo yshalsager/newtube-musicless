@@ -1,0 +1,179 @@
+package com.newtube.mobile.modesty;
+
+import static org.junit.Assert.assertEquals;
+import static org.robolectric.Shadows.shadowOf;
+
+import android.app.Application;
+import android.content.Context;
+import android.content.SharedPreferences;
+import android.os.Looper;
+
+import androidx.media3.common.C;
+import androidx.media3.common.Format;
+import androidx.media3.common.MediaItem;
+import androidx.media3.common.Metadata;
+import androidx.media3.common.PlaybackException;
+import androidx.media3.common.Player;
+import androidx.media3.common.TrackGroup;
+import androidx.media3.common.TrackSelectionParameters;
+import androidx.media3.common.Tracks;
+
+import org.junit.After;
+import org.junit.Before;
+import org.junit.Test;
+import org.junit.runner.RunWith;
+import org.robolectric.RobolectricTestRunner;
+import org.robolectric.RuntimeEnvironment;
+import org.robolectric.annotation.Config;
+import org.robolectric.annotation.ConscryptMode;
+
+import java.lang.reflect.Proxy;
+import java.time.Duration;
+import java.util.ArrayList;
+import java.util.List;
+
+@RunWith(RobolectricTestRunner.class)
+@Config(sdk = 28, manifest = Config.NONE, application = Application.class)
+@ConscryptMode(ConscryptMode.Mode.OFF)
+public class CoverPlaybackHoldTest {
+    private final ModestyFilter.Stream source = new ModestyFilter.Stream("https://example.test/clip", 100);
+    private final FaceTimeline timeline = new FaceTimeline();
+    private final List<Boolean> changes = new ArrayList<>();
+    private FaceTimeline active = timeline;
+    private MediaItem item;
+    private Tracks tracks;
+    private boolean live, disabled;
+    private SharedPreferences prefs;
+    private CoverPlaybackHold hold;
+
+    @Before public void setup() {
+        Context context = RuntimeEnvironment.getApplication();
+        prefs = context.getSharedPreferences("newtube_modesty", Context.MODE_PRIVATE);
+        prefs.edit().putInt("cover_who", FaceTimeline.EVERYONE).commit();
+        item = new MediaItem.Builder().setUri("https://example.test/clip").setTag(source).build();
+        tracks = tracks("video/avc", true, new Metadata(source));
+        Player player = (Player) Proxy.newProxyInstance(Player.class.getClassLoader(), new Class<?>[] {Player.class},
+                (proxy, method, args) -> switch (method.getName()) {
+                    case "getApplicationLooper" -> Looper.getMainLooper();
+                    case "getCurrentMediaItem" -> item;
+                    case "getCurrentTracks" -> tracks;
+                    case "getTrackSelectionParameters" -> TrackSelectionParameters.DEFAULT.buildUpon()
+                            .setTrackTypeDisabled(C.TRACK_TYPE_VIDEO, disabled).build();
+                    case "isCurrentMediaItemLive" -> live;
+                    case "getCurrentPosition" -> 0L;
+                    case "getPlayerError", "addListener", "removeListener" -> null;
+                    default -> throw new AssertionError(method);
+                });
+        hold = new CoverPlaybackHold(context, player, true, changes::add, tag -> active);
+    }
+
+    @After public void tearDown() { hold.release(); }
+
+    @Test public void startupAndRapidSeeksShareOneCap() {
+        open();
+        assertEquals(List.of(true), changes);
+        advance(2_900);
+        seek(13_000, false);
+        seek(12_800, true);
+        advance(100);
+        assertEquals(List.of(true, false), changes);
+        seek(12_600, true);
+        assertEquals(List.of(true, false), changes);
+    }
+
+    @Test public void adjustedSeekWaitsForDecodedFrameAtLanding() {
+        seek(12_100, false);
+        seek(11_600, true);
+        timeline.decodedFrame(11_800_000);
+        timeline.restart(11_800_000);
+        timeline.add(11_800_000, FaceTimeline.ALL);
+        advance(40);
+        assertEquals(List.of(true, false), changes);
+    }
+
+    @Test public void anAdjustmentCanHoldAfterAlreadyAnalyzedRequest() {
+        timeline.restart(12_100_000);
+        timeline.add(12_100_000, FaceTimeline.ALL);
+        seek(12_100, false);
+        assertEquals(List.of(), changes);
+        seek(11_600, true);
+        assertEquals(List.of(true), changes);
+    }
+
+    @Test public void audioOnlyAndDisabledVideoNeverHold() {
+        Tracks video = tracks;
+        tracks = tracks("audio/aac", true, null);
+        open();
+        seek(5_000, false);
+        tracks = video;
+        disabled = true;
+        open();
+        seek(5_000, false);
+        assertEquals(List.of(), changes);
+    }
+
+    @Test public void unsupportedUnverifiedLiveAndOffNeverHold() {
+        tracks = tracks("video/avc", true, null);
+        open();
+        seek(5_000, false);
+        tracks = tracks("video/avc", true, new Metadata(source));
+        active = null;
+        open();
+        seek(5_000, false);
+        active = timeline;
+        live = true;
+        open();
+        seek(5_000, false);
+        live = false;
+        prefs.edit().putInt("cover_who", 0).commit();
+        open();
+        seek(5_000, false);
+        assertEquals(List.of(), changes);
+    }
+
+    @Test public void stopErrorSettingsSourceChangeAndReleaseAllUnblock() {
+        assertCancels(() -> hold.onPlaybackStateChanged(Player.STATE_IDLE));
+        assertCancels(() -> hold.onPlayerError(new PlaybackException("test", null, 1000)));
+        assertCancels(() -> prefs.edit().putInt("cover_style", FaceTimeline.BODY).commit());
+        assertCancels(() -> hold.onMediaItemTransition(null, Player.MEDIA_ITEM_TRANSITION_REASON_PLAYLIST_CHANGED));
+        assertCancels(() -> hold.setForeground(false));
+        hold.setForeground(true);
+        assertCancels(hold::release);
+    }
+
+    @Test public void analyzerLossUnblocks() {
+        seek(5_000, false);
+        active = null;
+        advance(40);
+        assertEquals(List.of(true, false), changes);
+    }
+
+    private void assertCancels(Runnable action) {
+        changes.clear();
+        seek(5_000, false);
+        assertEquals(List.of(true), changes);
+        action.run();
+        assertEquals(List.of(true, false), changes);
+        advance(3_000);
+        assertEquals(List.of(true, false), changes);
+    }
+
+    private void open() {
+        hold.onMediaItemTransition(item, Player.MEDIA_ITEM_TRANSITION_REASON_PLAYLIST_CHANGED);
+        hold.onTracksChanged(tracks);
+    }
+
+    private void seek(long ms, boolean adjusted) {
+        timeline.seek(ms * 1_000);
+        Player.PositionInfo landing = new Player.PositionInfo(null, 0, item, null, 0, ms, ms, C.INDEX_UNSET, C.INDEX_UNSET);
+        hold.onPositionDiscontinuity(landing, landing, adjusted ? Player.DISCONTINUITY_REASON_SEEK_ADJUSTMENT
+                : Player.DISCONTINUITY_REASON_SEEK);
+    }
+
+    private static Tracks tracks(String mime, boolean selected, Metadata metadata) {
+        TrackGroup group = new TrackGroup(new Format.Builder().setSampleMimeType(mime).setMetadata(metadata).build());
+        return new Tracks(List.of(new Tracks.Group(group, false, new int[] {C.FORMAT_HANDLED}, new boolean[] {selected})));
+    }
+
+    private static void advance(long ms) { shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(ms)); }
+}
