@@ -27,6 +27,9 @@ public final class VideoDownloads {
     public interface Handler {
         void requestDownload(Context context, Video video);
 
+        /** Every video of a playlist card, in one quality or audio only. */
+        void requestPlaylistDownload(Context context, Video playlist);
+
         /** Cards for the Downloads section, newest first; the SAME instances across calls. */
         List<Video> listSectionVideos();
 
@@ -53,6 +56,31 @@ public final class VideoDownloads {
     public static boolean canDownload(@Nullable Video video) {
         return isAvailable() && video != null && video.hasVideo() && !video.isLive && !video.isUpcoming
                 && !video.isLocal();
+    }
+
+    /** A card for a whole playlist (Playlists, search, a channel's playlists). */
+    public static boolean canDownloadPlaylist(@Nullable Video video) {
+        return isAvailable() && video != null && video.isPlaylistCard() && playlistIdOf(video) != null;
+    }
+
+    /**
+     * The card's playlist: its playlistId (a card that also names its first video has both), or a
+     * search lockup's browse id, "VL" + the playlist id. Null for a Mix ("RD..."): it has no
+     * playlist page, only playback, so its card keeps the video's own Download.
+     */
+    @Nullable
+    public static String playlistIdOf(Video video) {
+        if (video.playlistId != null) {
+            return video.playlistId.startsWith("RD") ? null : video.playlistId;
+        }
+        return video.channelId != null && video.channelId.startsWith("VL") ? video.channelId.substring(2) : null;
+    }
+
+    public static void requestPlaylist(Context context, @Nullable Video playlist) {
+        Handler handler = sHandler;
+        if (handler != null && context != null && playlist != null) {
+            handler.requestPlaylistDownload(context, playlist);
+        }
     }
 
     public static List<Video> listSectionVideos() {

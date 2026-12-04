@@ -65,6 +65,18 @@ final class DownloadJob {
         mItem.error = null;
         mRegistry.notifyChanged();
 
+        // A playlist video picks its streams first: which parts exist depends on them.
+        if (!phone && mItem.choosesWhenStarted()) {
+            try {
+                resolveUrls(null, null);
+            } catch (IOException | RuntimeException e) {
+                Log.w(TAG, "no streams for a playlist video: " + e);
+                fail(mContext.getString(R.string.mobile_download_error_generic));
+                mRegistry.notifyChanged();
+                return;
+            }
+        }
+
         File videoPart = phone || mItem.isAudioOnly() ? null : new File(DownloadRegistry.partsDir(mContext), mItem.id + ".video");
         File audioPart = !phone && mItem.audioItag != null ? new File(DownloadRegistry.partsDir(mContext), mItem.id + ".audio") : null;
         // A progressive (single-file) rung has no audio part: its audio track is in the video part.
@@ -368,6 +380,9 @@ final class DownloadJob {
         if (info == null || info.isUnplayable()) {
             throw new IOException("video unavailable");
         }
+        if (mItem.choosesWhenStarted()) {
+            choose(info);
+        }
 
         MediaFormat video = mItem.videoItag != null ? findByItag(info.getAdaptiveFormats(), mItem.videoItag) : null;
         if (video == null && mItem.videoItag != null) {
@@ -418,6 +433,21 @@ final class DownloadJob {
         }
         mItem.videoLength = videoLength;
         mItem.audioLength = audioLength;
+    }
+
+    /** A playlist video's rung, from the formats of the moment it starts. */
+    private void choose(MediaItemFormatInfo info) throws IOException {
+        DownloadOption option = DownloadOptions.pick(
+                DownloadOptions.build(info.getAdaptiveFormats(), info.getUrlFormats()), mItem.isAudioOnly(), mItem.maxHeight);
+        if (option == null) {
+            throw new IOException("no downloadable format");
+        }
+        mItem.qualityLabel = option.qualityLabel;
+        mItem.videoItag = option.video != null ? option.video.getITag() : null;
+        mItem.audioItag = option.audio != null ? option.audio.getITag() : null;
+        mItem.audioTrack = DownloadOptions.audioTrackKey(option.audio);
+        mItem.bytesTotal = option.totalBytes;
+        mRegistry.notifyChanged();
     }
 
     private static long lengthOfPart(File part) {
@@ -569,7 +599,7 @@ final class DownloadJob {
         if (mItem.isClip()) title += " (" + ClipTime.range(mItem.clipStartMs, mItem.clipEndMs).replace(':', '.') + ")";
         if (mItem.skipSilence) title += " (no silence)";
         String fileName = DownloadOptions.fileNameFor(title, mItem.videoId, mItem.isAudioOnly() ? "m4a" : "mp4");
-        DownloadStorage.Target target = mStorage.create(fileName, mItem.isAudioOnly());
+        DownloadStorage.Target target = mStorage.create(fileName, mItem.isAudioOnly(), mItem.folder);
         MediaMuxer muxer = null;
         try {
             muxer = mStorage.openMuxer(target);

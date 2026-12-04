@@ -45,6 +45,37 @@ public class DownloadItemPhoneTest {
         assertNull(registry.findDone(audio.videoId, DownloadOption.KIND_AUDIO));
     }
 
+    /** A playlist video has no streams until it starts, and keeps its choice and folder. */
+    @Test
+    public void playlistVideoKeepsItsChoiceThroughJson() throws Exception {
+        DownloadItem item = DownloadItem.forPlaylist("abc", "Lesson 3", "Teacher", null, false, 720, true,
+                "Course", "batch-1", 5);
+
+        DownloadItem back = DownloadItem.fromJson(item.toJson());
+
+        assertTrue(back.choosesWhenStarted());
+        assertEquals(720, back.maxHeight);
+        assertEquals("Course", back.folder);
+        assertEquals("batch-1", back.batch);
+        assertFalse(back.skipSilence); // video: silence stays
+        back.videoItag = "136";
+        assertFalse(back.choosesWhenStarted());
+    }
+
+    /** A Mix has no playlist page: its card keeps the video's Download. */
+    @Test
+    public void mixIsNotADownloadablePlaylist() {
+        com.liskovsoft.smartyoutubetv2.common.app.models.data.Video mix =
+                new com.liskovsoft.smartyoutubetv2.common.app.models.data.Video();
+        mix.playlistId = "RDabc";
+        assertNull(com.liskovsoft.smartyoutubetv2.common.misc.VideoDownloads.playlistIdOf(mix));
+        mix.playlistId = "PLabc";
+        assertEquals("PLabc", com.liskovsoft.smartyoutubetv2.common.misc.VideoDownloads.playlistIdOf(mix));
+        mix.playlistId = null;
+        mix.channelId = "VLPLxyz";
+        assertEquals("PLxyz", com.liskovsoft.smartyoutubetv2.common.misc.VideoDownloads.playlistIdOf(mix));
+    }
+
     /** The button on a phone file shows a running save over an older finished copy. */
     @Test
     public void runningSaveWinsOverAFinishedCopy() {

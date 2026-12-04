@@ -143,6 +143,10 @@ public final class DownloadPicker {
                     ? context.getString(R.string.mobile_download_audio_only)
                     : option.qualityLabel;
             String format = option.isAudioOnly() ? "M4A" : "MP4";
+            String kbps = option.isAudioOnly() ? DownloadOptions.kbpsOf(option.audio) : "";
+            if (!kbps.isEmpty()) {
+                format += MetaSeparator.DOT + kbps;
+            }
             String size = DownloadOptions.formatBytes(choice.bytesOf(option));
             String description = size.isEmpty() ? format : format + MetaSeparator.DOT + size;
 
@@ -204,7 +208,8 @@ public final class DownloadPicker {
         }
         DownloadItem existing = registry.findDone(videoId, option.kind, option.isAudioOnly() && choice.skipSilence);
         return existing != null && (option.isAudioOnly()
-                || (existing.qualityLabel != null && existing.qualityLabel.equals(option.qualityLabel)));
+                ? option.audio != null && option.audio.getITag().equals(existing.audioItag)
+                : existing.qualityLabel != null && existing.qualityLabel.equals(option.qualityLabel));
     }
 
     private static long lengthMsOf(Video video, MediaItemFormatInfo info) {
@@ -349,7 +354,7 @@ public final class DownloadPicker {
     }
 
     /** The Downloads tab, as the download notification opens it. */
-    private static void openDownloads(Context context) {
+    static void openDownloads(Context context) {
         context.startActivity(new Intent(context, MobileBrowseActivity.class)
                 .setAction(MobileBrowseActivity.ACTION_OPEN_DOWNLOADS)
                 .setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP

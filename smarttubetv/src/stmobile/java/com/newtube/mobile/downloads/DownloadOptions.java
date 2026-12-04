@@ -52,9 +52,9 @@ public final class DownloadOptions {
             }
         }
 
-        if (audio != null) {
-            result.add(new DownloadOption(DownloadOption.KIND_AUDIO, null, 0, null, audio,
-                    sumLengths(null, audio)));
+        for (MediaFormat track : pickAudioRungs(adaptiveFormats)) {
+            result.add(new DownloadOption(DownloadOption.KIND_AUDIO, null, 0, null, track,
+                    sumLengths(null, track)));
         }
 
         return result;
@@ -112,6 +112,28 @@ public final class DownloadOptions {
         return best;
     }
 
+    /** One AAC track per itag (48 kbps, 128 kbps ...) in the language {@link #pickAudio} takes, best first. */
+    static List<MediaFormat> pickAudioRungs(@Nullable List<MediaFormat> formats) {
+        List<MediaFormat> result = new ArrayList<>();
+        java.util.Set<String> itags = new java.util.HashSet<>();
+        for (MediaFormat format : formats != null ? formats : java.util.Collections.<MediaFormat>emptyList()) {
+            if (isAacAudio(format) && itags.add(format.getITag())) {
+                MediaFormat best = pickAudio(formats, format.getITag(), null);
+                if (best != null) {
+                    result.add(best);
+                }
+            }
+        }
+        java.util.Collections.sort(result, (a, b) -> Integer.compare(bitrateOf(b), bitrateOf(a)));
+        return result;
+    }
+
+    /** "128 kbps", or "" when the track has no bitrate. */
+    static String kbpsOf(@Nullable MediaFormat format) {
+        int bitrate = format != null ? bitrateOf(format) : 0;
+        return bitrate > 0 ? Math.round(bitrate / 1000f) + " kbps" : "";
+    }
+
     /** Highest-bitrate H.264 track per height, tallest first. */
     static Map<Integer, MediaFormat> pickVideoRungs(@Nullable List<MediaFormat> formats) {
         TreeMap<Integer, MediaFormat> byHeight = new TreeMap<>(Collections.reverseOrder());
@@ -156,7 +178,7 @@ public final class DownloadOptions {
         return result;
     }
 
-    static boolean isAvcVideo(MediaFormat format) {
+    public static boolean isAvcVideo(MediaFormat format) {
         return format.getUrl() != null && mimeStartsWith(format, "video/mp4")
                 && mimeContains(format, "avc1");
     }
@@ -383,14 +405,38 @@ public final class DownloadOptions {
 
     /** A file name the media store and every file system accept; falls back to the video id. */
     public static String fileNameFor(@Nullable String title, String videoId, String extension) {
+        return safeName(title, videoId) + "." + extension;
+    }
+
+    /** A file or folder name: no path or reserved characters, at most 120 of them. */
+    public static String safeName(@Nullable String title, String fallback) {
         String base = title == null ? "" : title;
         base = base.replaceAll("[\\\\/:*?\"<>|\\p{Cntrl}]", " ").replaceAll("\\s+", " ").trim();
         if (base.isEmpty()) {
-            base = videoId;
+            base = fallback;
         }
         if (base.length() > 120) {
             base = base.substring(0, 120).trim();
         }
-        return base + "." + extension;
+        return base;
+    }
+
+    /**
+     * A playlist's choice for one video: audio only, or the tallest video rung at or below
+     * {@code maxHeight} (the shortest one when all are taller). Null when there is none.
+     */
+    @Nullable
+    public static DownloadOption pick(List<DownloadOption> options, boolean audioOnly, int maxHeight) {
+        DownloadOption shortest = null;
+        for (DownloadOption option : options) {
+            if (option.isAudioOnly() != audioOnly) {
+                continue;
+            }
+            if (audioOnly || option.height <= maxHeight) {
+                return option; // tallest first
+            }
+            shortest = option;
+        }
+        return shortest;
     }
 }

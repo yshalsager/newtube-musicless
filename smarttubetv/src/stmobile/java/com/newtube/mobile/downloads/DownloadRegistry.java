@@ -157,6 +157,18 @@ public final class DownloadRegistry {
         return false;
     }
 
+    /** {position, count} of the item among those queued with it from one playlist. */
+    public synchronized int[] batchPosition(DownloadItem item) {
+        int position = 0, count = 0;
+        for (DownloadItem other : mItems) {
+            if (item.batch != null && item.batch.equals(other.batch)) {
+                count++;
+                if (other == item) position = count;
+            }
+        }
+        return new int[] {position, count};
+    }
+
     /** The queued/running download of this video, if any - video file or audio track alike. */
     @Nullable
     public synchronized DownloadItem findActive(String videoId) {
@@ -190,6 +202,14 @@ public final class DownloadRegistry {
     public void add(DownloadItem item) {
         synchronized (this) {
             mItems.add(item);
+        }
+        notifyChanged();
+    }
+
+    /** A playlist's items at once: one save for all, not one per item. */
+    public void addAll(java.util.Collection<DownloadItem> items) {
+        synchronized (this) {
+            mItems.addAll(items);
         }
         notifyChanged();
     }

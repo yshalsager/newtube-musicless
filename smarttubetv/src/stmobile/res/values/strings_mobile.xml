@@ -409,6 +409,15 @@
     <string name="mobile_download_clip_to">To</string>
     <string name="mobile_download_clip_invalid">Enter a time within the video, the start before the end</string>
     <string name="mobile_download_clip_hint">The video is %1$s long. The part starts at the nearest key frame, a few seconds early at most.</string>
+    <string name="mobile_download_playlist_count">Videos: %1$d</string>
+    <string name="mobile_download_playlist_up_to">Up to %1$s</string>
+    <string name="mobile_download_playlist_size">Calculate size</string>
+    <string name="mobile_download_playlist_size_summary">Asks YouTube about each video, so it takes a while</string>
+    <string name="mobile_download_playlist_measuring">Calculating the size of %1$d videos…</string>
+    <string name="mobile_download_playlist_started">Downloading %1$d videos</string>
+    <string name="mobile_download_playlist_all_here">These are all downloaded already</string>
+    <string name="mobile_download_playlist_empty">No videos to download in this playlist</string>
+    <string name="mobile_download_batch">%1$d of %2$d</string>
     <string name="mobile_download_already">already downloaded</string>
     <string name="mobile_download_state_queued">Waiting to download</string>
     <string name="mobile_download_state_downloading">Downloading · %1$d%% · %2$s of %3$s</string>
