@@ -1,312 +1,189 @@
 <div align="center">
 
-<img src=".github/assets/icon.png" width="112" height="112" alt="NewTube icon">
+<img src=".github/assets/icon-musicless.png" width="112" height="112" alt="NewTube Musicless icon">
 
-# NewTube
+# NewTube Musicless
 
-### Built on SmartTube. Made for your phone.
+### YouTube on your phone, without the music.
 
-**SmartTube for phones**, unofficial: a YouTube client for Android phones and tablets, built on
-[SmartTube](https://github.com/yuliskov/SmartTube) by [@yuliskov](https://github.com/yuliskov).<br>
-Sign in with a code, keep it playing in the background, save videos for offline,
-and cast to SmartTube on your TV.
+A fork of [NewTube](https://github.com/aleixrodriala/newtube) (itself built on
+[SmartTube](https://github.com/yuliskov/SmartTube)) that removes music from videos on the phone
+and keeps the voices. Made for Muslims who avoid music, with an Arabic interface by default.
 
-[![Latest release](https://img.shields.io/github/v/release/aleixrodriala/newtube?style=flat-square&label=release&color=1E2A78)](https://github.com/aleixrodriala/newtube/releases/latest)
-[![Android 7.0+](https://img.shields.io/badge/Android-7.0%2B-1E2A78?style=flat-square)](#download)
-[![License: MIT](https://img.shields.io/badge/license-MIT-1E2A78?style=flat-square)](LICENSE)
-[![Built on SmartTube](https://img.shields.io/badge/built_on-SmartTube-1E2A78?style=flat-square)](https://github.com/yuliskov/SmartTube)
-[![Discord](https://img.shields.io/badge/Discord-join-1E2A78?style=flat-square&logo=discord&logoColor=white)](https://discord.gg/xu3v6euSHq)
+[![Latest release](https://img.shields.io/github/v/release/yshalsager/newtube-musicless?style=flat-square&label=release&color=0E6B52)](https://github.com/yshalsager/newtube-musicless/releases/latest)
+[![Android 7.0+](https://img.shields.io/badge/Android-7.0%2B-0E6B52?style=flat-square)](#download)
+[![License: MIT](https://img.shields.io/badge/license-MIT-0E6B52?style=flat-square)](LICENSE)
 
-**[Website](https://newtube.org/) · [Download](#download) · [Features](#features) · [How sign-in works](#how-sign-in-works) · [FAQ](#faq) · [Translate](#translate) · [Credits](#built-on-smarttube)**
-
-<br>
-
-<img src=".github/assets/hero.webp" width="100%" alt="Three NewTube screens: the sign-in code, the watch page playing Sintel, and the Downloads tab">
+**[Download](#download) · [How it works](#how-it-works) · [العربية](#بالعربية) · [Credits](#credits)**
 
 </div>
 
 > [!NOTE]
-> **NewTube is SmartTube's work underneath.** The engine that talks to YouTube, the account
-> sign-in and the SponsorBlock, DeArrow and Return YouTube Dislike integrations all come from
-> [SmartTube](https://github.com/yuliskov/SmartTube). NewTube adds a touch interface, its own
-> player and offline saving. It is an independent project, not endorsed by SmartTube's developer.
-> NewTube takes no donations: if you find it useful, [support SmartTube](https://github.com/yuliskov/SmartTube#donation).
+> This is an independent fork. It is not made or endorsed by NewTube's or SmartTube's developers,
+> and their apps are not responsible for it. Everything except music removal and the defaults below
+> is NewTube's and SmartTube's work: see [NewTube's README](docs/UPSTREAM_README_NewTube.md).
 
-## Features
+## What it adds to NewTube
 
-<table>
-<tr>
-<td width="50%" valign="top">
-
-#### Your account, in seconds
-Sign in once with a code and your subscriptions, history, playlists, Watch later and
-recommendations load from your account. It doesn't need microG, GmsCore, root or a patched app.
-Signing in is optional; signed out, YouTube still personalises Home from what you watch.
-
-</td>
-<td width="50%" valign="top">
-
-#### Keeps playing
-Background playback with the screen off, picture-in-picture, and a mini-player you can
-drag down while you keep browsing. Lock-screen and headset controls work too.
-
-</td>
-</tr>
-<tr>
-<td valign="top">
-
-#### Save for offline
-Pick a quality up to 1080p, or keep only the audio. Saved videos play in the same player
-with no connection, and they show up in your gallery.
-
-</td>
-<td valign="top">
-
-#### Measured speed
-The first screen appears in about 0.24 s, and a related video shows its first frame about half
-a second after you tap it ([Pixel 9 medians](#how-fast)). The interface is plain Material Design,
-in light or dark.
-
-</td>
-</tr>
-<tr>
-<td valign="top">
-
-#### Less noise
-**SponsorBlock** skips sponsor segments, **DeArrow** swaps clickbait titles and thumbnails,
-and **Return YouTube Dislike** shows estimated dislike counts. There are no Shorts.
-
-</td>
-<td valign="top">
-
-#### Works with SmartTube on your TV
-Pair with SmartTube on the TV using its Remote control code. You can also play straight to a
-Chromecast from the phone (no live streams or subtitles in that mode), or use the TV's own
-YouTube app.
-
-</td>
-</tr>
-</table>
-
-<details>
-<summary><b>Everything else</b></summary>
-
-- Up to 4K where the video and the phone allow (1080p by default), with codec choice
-- Subtitles, including auto-translated tracks, and caption style and size
-- Playback speed from 0.25x to 2x, plus finer steps
-- Playlists: Play all, Shuffle, Save to playlist, New playlist, a queue with "Playing from…"
-- Several accounts, with a switcher, or none at all
-- Picture-in-picture on Android 8 and later
-- Swipe gestures: up into fullscreen, down out of it, brightness and volume on the sides, sideways to seek
-- Settings in short pages, with a search
-- Read and write comments, live chat; chapters and dubbed audio tracks
-- Playback that waits out tunnels and dead zones and resumes where it stopped
-- English and Spanish
-
-</details>
-
-<p align="center">
-<img src=".github/assets/demo.webp" width="23%" alt="NewTube in motion: Blender Studio's channel, a video with chapters, the comments panel, a seek and the mini-player">
-<img src=".github/assets/screens/comments.webp" width="23%" alt="Comments panel under the video">
-<img src=".github/assets/screens/mini.webp" width="23%" alt="Mini-player over a channel page">
-<img src=".github/assets/screens/light.webp" width="23%" alt="The watch page in the light theme">
-</p>
+- **Remove music, on by default.** The phone separates each video's sound into voices and music
+  with a small AI model and plays only the voices. Turn it on or off in Settings or in the
+  player's menu (the gear icon), for videos and audio-only playback.
+- **Downloads without music too.** With music removal on, a downloaded video or audio file is saved
+  with only the voices, so it plays without music in the gallery and any other app. Audio only
+  comes in every quality YouTube offers (48 kbps, 128 kbps ...).
+- **Download part of a video.** "Part of the video" in the download sheet saves only the minutes
+  you pick (from the current position when opened from the player), and fetches only that part.
+- **Download a whole playlist.** "Download playlist" in any playlist's menu (search results and
+  your Playlists tab included) saves every video, up to the quality you pick or audio only, into a
+  folder named after the playlist. "Calculate size" shows the total first.
+- **Your phone's files too.** Open a video or audio file from the app or with "Open with": the
+  music is removed while it plays, and each file resumes where you left it. "Save without music"
+  makes a copy with only the voices (in Movies/NewTube, or Music/NewTube for audio) that plays in
+  any app; the original stays as it is.
+- **Skip silence.** A player menu option that fast-forwards through silent parts. With music
+  removal on, music-only parts (an intro, a jingle) are silent too, so they're skipped. Audio
+  downloads can skip it too: a "Skip silence" switch in the download sheet, or "Save without music
+  and silence" for an audio file from your phone, saves a shorter file without the silent parts.
+- **Cover people (experimental, off by default).** Pixelates people in videos, thumbnails and
+  avatars: everyone, only women or only men, as a face, a body box, a body outline or the whole
+  frame. "Cover indecent scenes" covers the whole picture around scenes a detector flags. In
+  Settings and the player's menu. See [Cover people](#cover-people) for how and its limits.
+- **Subtitle files** (SRT, VTT, ASS, TTML) for downloads and phone files; old Arabic subtitles are
+  read with the right encoding.
+- **Defaults for a Muslim audience** on a fresh install: Arabic interface, no Home feed (YouTube's
+  signed-out Home can't be filtered), no Up next suggestions, videos pause when they end, and
+  thumbnails taken from the video itself instead of the uploader's (DeArrow). Shorts are always
+  hidden, as in NewTube. Everything can be changed in Settings.
+- **Full Arabic translation** of the phone screens.
+- **Its own app**, with its own icon and updates from this repo. It installs next to official
+  NewTube and doesn't replace it.
 
 ## Download
 
-<a href="https://github.com/aleixrodriala/newtube/releases/latest"><img src="images/badge_github.png" height="64" alt="Get it on GitHub"></a>
+Get `NewTube_<version>_arm64-v8a.apk` from the
+**[latest release](https://github.com/yshalsager/newtube-musicless/releases/latest)**. That fits
+almost every phone from the last few years; take the `universal` APK if you're not sure. The app
+checks this repo for updates by itself.
 
-| Your device | File |
-|:--|:--|
-| Almost every phone from the last ~8 years | `NewTube_<version>_arm64-v8a.apk` |
-| Older 32-bit phones | `NewTube_<version>_armeabi-v7a.apk` |
-| Not sure (any ARM phone) | `NewTube_<version>_universal.apk` (bigger) |
-| Older x86 devices and emulators | `NewTube_<version>_x86.apk` |
+On first launch it downloads the voice model (about 35 MB) once. Every release is built and
+signed by GitHub Actions from its tag, with a [build attestation](https://docs.github.com/en/actions/security-for-github-actions/using-artifact-attestations)
+for each APK:
 
-- **Requires Android 7.0 or newer.** NewTube has its own package name
-  (`io.github.aleixrodriala.arc`), so it installs next to SmartTube or the YouTube app.
-- **Updates:** with [Obtainium](https://obtainium.imranr.dev), choose *Add app* and paste
-  `https://github.com/aleixrodriala/newtube`, or install a newer APK over the old one. NewTube
-  also checks for new versions itself and offers them in the app.
-- **Verify what you install.** Every APK is signed with the same key. Its certificate SHA-256 is
-  `2e:f9:9d:76:ed:fa:d9:88:ad:17:cd:ee:8b:a1:8c:63:4e:23:0f:e1:e3:cb:1f:dc:6c:db:02:49:37:0a:36:c9`.
-  Check it with `apksigner verify --print-certs <file>.apk`. Each release also lists a SHA-256 for every file.
-  From 1.10.3 the APKs are built by GitHub Actions from the tagged source; check that with
-  `gh attestation verify <file>.apk -R aleixrodriala/newtube`.
-  NewTube's key is not SmartTube's, so neither app can update the other.
-- **Distributed on GitHub**, not on Google Play.
+```
+gh attestation verify NewTube_<version>_arm64-v8a.apk -R yshalsager/newtube-musicless
+```
 
-## How sign-in works
+Signing certificate SHA-256: `1490631944f31de3697ef4df013971d729adfa3c888c4a5360d57e4c5b29f741`
 
-1. Open the **You** tab, tap the account row, then **Sign in**. NewTube shows a short code.
-2. Tap **Continue with Google**. Google's own page opens: pick your account and allow access.
-   It may mention a TV, because NewTube signs in the same way a TV does.
-3. Come back. Sign-in finishes by itself.
+## How it works
 
-Your password is only ever typed into Google's page, never into NewTube. The login token is
-stored on your phone and never sent to the developer. You can revoke it at any time at
-[myaccount.google.com/security](https://myaccount.google.com/security), under
-*Your connections to third-party apps & services*.
+The separation runs **on the phone**: no audio leaves it. NewTube decodes the video's sound as
+usual; Musicless feeds it, in windows of up to 12 seconds, through the two halves of
+[Spleeter](https://github.com/deezer/spleeter)'s 2-stem model (voices and accompaniment) with
+[ONNX Runtime](https://onnxruntime.ai), keeps the voice part and plays that in sync with the
+picture. The first window is short, so playback starts within a second or two; while the voices
+aren't ready, the player waits and shows "Preparing voices…".
 
-## How fast
+Limits worth knowing:
 
-Medians measured on a Pixel 9 on 25 and 26 September 2026, with release builds of the code that
-became 1.10.1, 2 to 8 runs per cell: small samples, one phone, one carrier, and the mobile-data runs
-were on different days. Later versions haven't been re-timed this way, and 1.12.0 changed how the
-app opens (Home shows loading placeholders first). The method and the full table are in
-[STATUS.md](docs/mobile-port/STATUS.md).
+- It keeps **all** voices, singing included, so a song still has its singer.
+- Percussion such as the daff is mostly removed with the rest of the music.
+- It uses more battery and memory than plain playback, and the APK is about 35 MB larger than
+  NewTube because of ONNX Runtime.
+- It's tested on regular videos and phone files; live streams haven't been checked.
 
-| | Wi-Fi | Mobile data |
-|:--|--:|--:|
-| Open the app → first screen | 0.24 s | 0.24 s |
-| Open the app → Home fully painted | 1.35 s | 1.56 s |
-| Tap a related video → first frame | 0.50 s | 0.53 s |
-| Tap a related video → picture visible | 0.66 s | 0.73 s |
-| Reopen a half-watched video → picture | 0.37 s | – |
-| Tap a shared link → first frame | 0.66 s | 0.84 s |
+The developer-side details (code map, fork build, release process, keeping up with NewTube) are
+in **[docs/musicless/HANDOFF.md](docs/musicless/HANDOFF.md)**.
 
-## NewTube and SmartTube
+### Cover people
 
-|  | SmartTube | NewTube |
-|:--|:--|:--|
-| Made for | Android TV and TV boxes | Phones and tablets |
-| Controls | TV remote (D-pad) | Touch and gestures |
-| Interface | Leanback | Material Design |
-| Engine | MediaServiceCore + SharedModules | Forks of the same modules |
-| Player | ExoPlayer | androidx Media3 |
-| Offline saving | No | Yes |
-| License | MIT | MIT |
+Also **on the phone**: no picture leaves it. A second decoder reads each video ahead of
+playback (a 360p copy for YouTube) and small models find faces
+([YuNet](https://github.com/opencv/opencv_zoo/tree/main/models/face_detection_yunet)), tell women
+from men ([InsightFace](https://github.com/deepinsight/insightface) genderage), find bodies and
+their outlines ([YOLO11n-seg](https://github.com/ultralytics/ultralytics)) and flag indecent scenes
+([nsfw_model](https://github.com/GantMan/nsfw_model)). The player draws the video with those
+parts pixelated. Thumbnails and avatars go through the same checks when they're loaded. The idea
+and the model choices follow [Naqi](https://github.com/haithamassoli/NaqiHalalVideoFilter).
 
-Have an Android TV? Get [SmartTube](https://github.com/yuliskov/SmartTube). It's excellent,
-and NewTube can cast to it.
+It errs on the side of covering:
 
-## FAQ
+- A part of a video that isn't checked yet is covered whole: right after opening or seeking, and
+  for the rest of a video when no 360p H.264 copy exists (live streams, some new uploads).
+- With "Women" or "Men", a face stays covered until a few readings agree on it, and anyone it
+  isn't sure about (small, turned away, unclear) stays covered.
+- Telling women from men is a guess from the face; it can be wrong either way.
+- It uses more battery and processing. The first time it's turned on it downloads its four models
+  (about 16 MB) from this repo's models release; until they're in, everything stays covered.
 
-<details>
-<summary><b>Can SmartTube be installed on phones?</b></summary>
+Details: **[docs/modesty/README.md](docs/modesty/README.md)**.
 
-SmartTube is made for Android TV and TV boxes, and its README says "There will not be a phone
-version." NewTube is an unofficial phone client built on SmartTube's engine, with a touch interface,
-its own player and offline saving. It is an independent project, not endorsed by SmartTube's developer.
+## بالعربية
 
-</details>
+**NewTube Musicless** نسخة من تطبيق NewTube (المبني على SmartTube) تُزيل الموسيقى من فيديوهات
+يوتيوب على هاتفك وتُبقي الأصوات، وموجّهة للمسلمين الذين يتجنبون الموسيقى.
 
-<details>
-<summary><b>Do I need microG, GmsCore, root or ReVanced?</b></summary>
+- **إزالة الموسيقى مفعّلة افتراضيًا**: يفصل الهاتف صوت الفيديو إلى أصوات وموسيقى بنموذج ذكاء
+  اصطناعي صغير، ويشغّل الأصوات فقط. التشغيل والإيقاف من الإعدادات أو من قائمة المشغّل.
+- **المعالجة على هاتفك**: لا يُرسَل أي صوت إلى أي خادم.
+- **التنزيلات بدون موسيقى أيضًا**: يُحفَظ الفيديو المحمَّل بالأصوات فقط، فيعمل بدون موسيقى في أي تطبيق.
+  و«الصوت فقط» متاح بكل الجودات التي يتيحها يوتيوب (48 و128 كيلوبت/ث ...).
+- **تنزيل جزء من الفيديو**: «جزء من الفيديو» في نافذة التنزيل يحفظ الدقائق التي تختارها فقط (من موضعك
+  الحالي إن فتحتها من المشغّل)، ويُنزّل هذا الجزء وحده.
+- **تنزيل قائمة تشغيل كاملة**: «تنزيل القائمة» في قائمة خيارات أي قائمة تشغيل (ومنها نتائج البحث وقوائمك)
+  يحفظ كل فيديوهاتها بالجودة التي تختارها أو صوتًا فقط، في مجلد باسم القائمة. و«احسب الحجم» يعرض الحجم الكلي قبل البدء.
+- **ملفات هاتفك أيضًا**: افتح أي فيديو أو ملف صوتي من التطبيق أو من «فتح باستخدام» فتُزال موسيقاه
+  أثناء التشغيل، وزر «حفظ بدون موسيقى» يصنع منه نسخة بلا موسيقى ويبقى الأصل كما هو.
+- **تخطّي الصمت**: خيار في قائمة المشغّل يتجاوز الأجزاء الصامتة بسرعة، ومع إزالة الموسيقى يتجاوز
+  أيضًا الأجزاء التي فيها موسيقى فقط. ويمكن حفظ الصوت بلا صمت أيضًا: مفتاح «تخطّي الصمت» في نافذة
+  التنزيل، أو «حفظ بدون موسيقى وصمت» لملف صوتي من هاتفك، فيُحفَظ ملف أقصر بلا الأجزاء الصامتة.
+- **تغطية الأشخاص (تجريبية، معطّلة افتراضيًا)**: تُموّه الأشخاص في الفيديوهات والصور المصغّرة:
+  الجميع، أو النساء فقط، أو الرجال فقط، بتغطية الوجه أو الجسم أو حدوده أو الصورة كاملة. و«تغطية المشاهد
+  غير اللائقة» تُغطّي الصورة كاملة حول المشاهد التي يرصدها الكاشف. الفحص كله على هاتفك، وما لم يُفحَص
+  بعد يبقى مغطّى، ومن لا يتأكد منه التطبيق يُغطّى. من الإعدادات أو قائمة المشغّل.
+- **ملفات الترجمة**: أضف ترجمة من ملف (SRT وVTT وASS وTTML) للفيديوهات المنزّلة وملفات الهاتف.
+- **إعدادات مناسبة**: واجهة عربية، بدون الصفحة الرئيسية ولا المقاطع القصيرة (Shorts)، بدون
+  اقتراحات «التالي»، وصور مصغّرة من لقطات الفيديو نفسه.
+- **تطبيق مستقل** بأيقونة خضراء، يُثبَّت بجانب NewTube الرسمي ويتحدّث تلقائيًا من هذا المستودع.
 
-No. NewTube isn't a patched YouTube app. It signs in with a code the way a TV does, so it
-doesn't need Google Play Services or a stand-in for them.
+تنبيه: يُبقي التطبيق كل الأصوات البشرية بما فيها الغناء، ويُزيل معظم الإيقاع كالدف. عند أول
+تشغيل يُنزَّل نموذج الأصوات (نحو 35 ميغابايت) مرة واحدة.
 
-</details>
+**التنزيل**: ملف `arm64-v8a` من [آخر إصدار](https://github.com/yshalsager/newtube-musicless/releases/latest).
 
-<details>
-<summary><b>How is it different from NewPipe, LibreTube or ReVanced?</b></summary>
-
-They're all good apps, and which one fits depends on what you want. NewPipe and LibreTube
-don't sign in to a Google account; they keep subscriptions on your phone or on a Piped server.
-ReVanced patches the official app and needs GmsCore unless you're rooted.
-NewTube is built on SmartTube, so it uses your real account without any of that.
-
-</details>
-
-<details>
-<summary><b>Is there another SmartTube-based phone app?</b></summary>
-
-Yes. [SmarterTube](https://github.com/CodeSculptor/SmarterTube) is another independent phone
-fork of SmartTube, worth comparing. The two are separate projects. One difference today
-(September 2026): NewTube can save videos for offline.
-
-</details>
-
-<details>
-<summary><b>Is it safe? How do I know the APK is really NewTube?</b></summary>
-
-Up to 1.10.2 the APKs were built on the maintainer's computer. From 1.10.3 they're built by
-GitHub Actions from the tagged source, and each file has a build attestation you can check with
-`gh attestation verify <file>.apk -R aleixrodriala/newtube`. The builds aren't reproducible yet. Check the signing
-certificate against the fingerprint under [Download](#download), and each file against the
-SHA-256 in its release notes. Every release is tagged, so you can read the exact source.
-The app has no analytics, no crash reporting and no ad SDKs, and the developer receives nothing.
-It talks to YouTube (which sees what you watch, as it would anywhere), to the community services
-you can switch off (SponsorBlock, DeArrow, Return YouTube Dislike), and to GitHub. Details are
-in [PRIVACY.md](PRIVACY.md). Every check, with links, is also on the website under
-[Trust and verification](https://newtube.org/#trust).
-
-</details>
-
-<details>
-<summary><b>Was this made with AI?</b></summary>
-
-Yes, in large part. NewTube is one person's project, and most of its own code (the phone
-interface, the player and the network work) was written with AI coding assistants (Claude and
-Codex); the commit trailers say so. The maintainer directs and reviews that work and uses the app
-daily. Each [release record](docs/releases/) lists what was checked on a real phone, what only in
-automated tests, and what is still open. The engine underneath is SmartTube's, written by
-@yuliskov and its contributors over several years.
-
-</details>
-
-<details>
-<summary><b>Why no donations?</b></summary>
-
-NewTube doesn't take donations. SmartTube did the heavy lifting, so if you want to give
-something back, [support SmartTube](https://github.com/yuliskov/SmartTube#donation).
-
-</details>
-
-<details>
-<summary><b>A video won't play. What now?</b></summary>
-
-YouTube sometimes refuses a video or an account. NewTube retries through other routes, but not
-every video comes back. If one keeps failing, [open an issue](https://github.com/aleixrodriala/newtube/issues/new/choose)
-with the video link and your NewTube version.
-
-</details>
-
-## Built on SmartTube
+## Credits
 
 | Project | By | Used for |
 |:--|:--|:--|
-| [SmartTube](https://github.com/yuliskov/SmartTube) | [@yuliskov](https://github.com/yuliskov) and contributors | The engine, accounts and integrations: everything under the hood |
-| [SponsorBlock](https://sponsor.ajay.app) · [DeArrow](https://dearrow.ajay.app) | Ajay Ramachandran and contributors | Segment and title data (CC BY-NC-SA 4.0) |
+| [NewTube](https://github.com/aleixrodriala/newtube) | [@aleixrodriala](https://github.com/aleixrodriala) and contributors | The phone app this fork is built on |
+| [SmartTube](https://github.com/yuliskov/SmartTube) | [@yuliskov](https://github.com/yuliskov) and contributors | The engine, accounts and integrations under NewTube |
+| [Musicless](https://github.com/ieasybooks/musicless) | [الكتب المُيسّرة (ieasybooks)](https://github.com/ieasybooks) (MIT) | The idea and the separation method: the voice mask and DSP are ported from it |
+| [Spleeter](https://github.com/deezer/spleeter) | Deezer (MIT) | The 2-stem separation model |
+| [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) | k2-fsa | The ONNX export of the Spleeter model |
+| [ONNX Runtime](https://github.com/microsoft/onnxruntime) | Microsoft (MIT) | Running the models on the phone |
+| [Naqi](https://github.com/haithamassoli/NaqiHalalVideoFilter) | [@haithamassoli](https://github.com/haithamassoli) | The idea for Cover people, its model choices and the indecent-scene rule |
+| [YuNet](https://github.com/opencv/opencv_zoo/tree/main/models/face_detection_yunet) | OpenCV Zoo (MIT) | Finding faces |
+| [InsightFace](https://github.com/deepinsight/insightface) genderage | InsightFace (non-commercial research use) | Telling women from men |
+| [YOLO11n-seg](https://github.com/ultralytics/ultralytics) | Ultralytics (AGPL-3.0) | Finding bodies and their outlines |
+| [nsfw_model](https://github.com/GantMan/nsfw_model) | Gant Laborde (MIT) | Flagging indecent scenes |
+| [SponsorBlock](https://sponsor.ajay.app) · [DeArrow](https://dearrow.ajay.app) | Ajay Ramachandran and contributors | Segment and thumbnail data (CC BY-NC-SA 4.0) |
 | [Return YouTube Dislike](https://returnyoutubedislike.com) | RYD contributors | Dislike counts |
 | [androidx Media3](https://developer.android.com/media/media3) | Google (Apache-2.0) | Playback |
 
-Full notices are in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
-SmartTube's original README is kept at [docs/UPSTREAM_README_SmartTube.md](docs/UPSTREAM_README_SmartTube.md).
-
-## Translate
-
-NewTube's phone screens are in English and Spanish so far. You can translate them in your browser
-on **[Weblate](https://hosted.weblate.org/projects/newtube/)**, with no coding and no GitHub
-account needed. The
-settings and messages inherited from SmartTube already exist in about 45 languages and just need
-their gaps filled. Weblate sends the translations here as pull requests, and each one ships in the
-next release. How it works and what to translate first: [TRANSLATING.md](TRANSLATING.md).
-
-## Building and contributing
-
-New releases, help and ideas are on the [NewTube Discord](https://discord.gg/xu3v6euSHq).
-Issues and pull requests are welcome. Build instructions are in [docs/BUILDING.md](docs/BUILDING.md).
-The [changelog](CHANGELOG.md) covers every release, with a
-[Spanish edition](CHANGELOG.es.md) for the testers.
+Licenses for the Musicless and Cover people parts ship inside the app (`assets/musicless/`,
+`assets/modesty/`); the rest are in
+[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). If you find this useful, consider
+[supporting SmartTube](https://github.com/yuliskov/SmartTube#donation), whose work is underneath.
 
 ## License
 
-[MIT](LICENSE), the same as SmartTube. © yuliskov (SmartTube) and NewTube contributors.
-
-## Star history
-
-<a href="https://www.star-history.com/#aleixrodriala/newtube&Date">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/svg?repos=aleixrodriala/newtube&type=Date&theme=dark">
-    <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/svg?repos=aleixrodriala/newtube&type=Date">
-    <img alt="NewTube's GitHub stars over time" src="https://api.star-history.com/svg?repos=aleixrodriala/newtube&type=Date" width="100%">
-  </picture>
-</a>
+[MIT](LICENSE), the same as NewTube and SmartTube. © yuliskov (SmartTube), NewTube contributors and
+NewTube Musicless contributors. The Cover people models, downloaded when it's turned on, keep their own licenses (see
+Credits): YOLO11n-seg is AGPL-3.0, and InsightFace's genderage model is for non-commercial use.
 
 ---
 
-*NewTube is an independent, unofficial project. It is not affiliated with, funded, authorized or
-endorsed by Google LLC, YouTube, or SmartTube's developer, and it hosts no content. Save only what
-the law and the platform's terms allow you to. YouTube, Android and Google are trademarks of Google LLC.*
+*NewTube Musicless is an independent, unofficial project. It is not affiliated with, funded,
+authorized or endorsed by Google LLC, YouTube, NewTube's or SmartTube's developers, Deezer,
+Microsoft or ieasybooks, and it hosts no content. YouTube, Android and Google are trademarks of
+Google LLC.*

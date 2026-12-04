@@ -41,6 +41,9 @@ and pref plumbing rely on reflection over media3 internals — do not enable R8
 without auditing `LiveDashManifestParser` + `Helpers.setField` call sites).
 
 ## Hard-won rules (violating these has already cost debugging days)
+- **Every Glide image load sets `.signature(Thumbnails.signature(context))`** (Cover people,
+  `docs/modesty/README.md`): the decoder pixelates under the current settings, and without the
+  key a picture decoded under other settings (or uncovered) is reused from the caches.
 - **logcat dumps contain NUL bytes** — plain grep silently returns nothing;
   ALWAYS `grep -a`.
 - **Always pin the adb serial** (`adb -s <serial>`) — an unpinned install once
