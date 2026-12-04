@@ -106,10 +106,13 @@ their outlines ([YOLO11n-seg](https://github.com/ultralytics/ultralytics)) and f
 parts pixelated. Thumbnails and avatars go through the same checks when they're loaded. The idea
 and the model choices follow [Naqi](https://github.com/haithamassoli/NaqiHalalVideoFilter).
 
-It errs on the side of covering:
+It takes the cautious side:
 
-- A part of a video that isn't checked yet is covered whole: right after opening or seeking, and
-  for the rest of a video when no 360p H.264 copy exists (live streams, some new uploads).
+- A part of a video that isn't checked yet is covered whole: briefly after opening or seeking
+  (playback pauses up to about 3 seconds so it resumes already checked), and for the rest of a
+  video when no 360p H.264 copy exists (live streams, some new uploads).
+- A phone video is covered per person only while it's confirmed to be the same file the player is
+  reading; if it changes, or on Android 7 to 8.0, the whole frame is covered.
 - With "Women" or "Men", a face stays covered until a few readings agree on it, and anyone it
   isn't sure about (small, turned away, unclear) stays covered.
 - Telling women from men is a guess from the face; it can be wrong either way.
